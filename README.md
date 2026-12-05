@@ -1,3 +1,6 @@
+> **Fork N1-01C:** bản CVAT này có thêm công cụ *Auto cuboid 3D* (click vào vật thể → cuboid theo kích thước class).
+> Hướng dẫn clone, build và sử dụng: [n1-01c/README.md](n1-01c/README.md).
+
 [![CVAT Community header](site/content/en/images/cvat_github_header.webp)](https://app.cvat.ai)
 # CVAT: Computer Vision Annotation Tool
 

@@ -1,0 +1,214 @@
+# N1-01C: Auto cuboid 3D cho CVAT (click vào vật thể → cuboid)
+
+Bản fork của CVAT 2.82.1-alpha, thêm cho **3D workspace**:
+
+- **Auto cuboid (click object):** click vào đám điểm của một vật thể, CVAT đề xuất cuboid theo kích thước chuẩn của class, căn theo hướng (yaw) và vị trí của đám điểm, kèm mức tin cậy high / medium / low. Người dùng chấp nhận (Enter / double-click) hoặc huỷ (Esc). **Không có gì được lưu trước khi bấm Save.**
+- **3D detector (tuỳ chọn):** dùng model CenterPoint (train trên nuScenes) chạy như một nuclio function; click chọn hộp detector, label tự đổi theo class detector nếu job có label đó.
+- **Quy ước hướng:** chọn heading theo class (Front / back, Axis only, None), trục đầu xe (Front axis), xoay tay bằng Y / Shift+Y.
+- **Tô màu point cloud** theo độ cao (z) hoặc khoảng cách tới cảm biến (chỉ hiển thị, không đổi dữ liệu).
+- **Phím A:** bật / tắt chế độ auto cuboid như phím N của Draw cuboid.
+
+Backend CVAT **không bị sửa**; toàn bộ thay đổi nằm ở UI (`cvat-ui`, `cvat-canvas3d`). Báo cáo kỹ thuật và kết quả đo: [N1-01C_FINAL_REPORT.md](N1-01C_FINAL_REPORT.md).
+
+> Repo chỉ chứa **mã nguồn**. Người clone phải tự build image Docker (mục 2). Dữ liệu nuScenes và checkpoint của detector không nằm trong repo.
+
+---
+
+## 1. Yêu cầu
+
+| Thành phần | Bắt buộc? | Ghi chú |
+|---|---|---|
+| Docker Desktop (Windows / macOS) hoặc Docker Engine + Compose v2 (Linux) | Có | Nên cấp cho Docker nhiều RAM vì build UI (webpack) khá nặng |
+| Git | Có | |
+| Node.js ≥ 23.6 | Chỉ để chạy test thuật toán | Node chạy trực tiếp file `.ts` |
+| Python 3 + `numpy` | Chỉ để tạo task từ nuScenes | |
+| GPU NVIDIA + driver, `nuctl` 1.16.3 | Chỉ cho detector | Function giữ ~1.2 GB VRAM |
+| nuScenes v1.0-mini | Chỉ để có dữ liệu thật | Tải tại nuscenes.org (cần đăng ký) |
+
+---
+
+## 2. Clone, build và chạy CVAT
+
+```powershell
+git clone https://github.com/qhuyyy/cvat-n1-01c-auto-cuboid.git
+cd cvat-n1-01c-auto-cuboid
+```
+
+Build image server và UI từ mã nguồn (gắn tag `cvat/server:dev`, `cvat/ui:dev`):
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.dev.yml build cvat_server cvat_ui
+```
+
+Chạy CVAT:
+
+```powershell
+docker compose up -d
+```
+
+Tạo tài khoản admin (lần đầu):
+
+```powershell
+docker exec -it cvat_server bash -ic "python3 ~/manage.py createsuperuser"
+```
+
+Mở http://localhost:8080 và đăng nhập.
+
+Nếu máy đã có CVAT chạy sẵn với project `cvat`, chỉ cần build và thay image UI, dữ liệu giữ nguyên:
+
+```powershell
+docker build -f Dockerfile.ui -t cvat/ui:dev .
+```
+```powershell
+docker compose up -d --no-deps cvat_ui
+```
+
+Nên gắn tag dự phòng cho image UI cũ trước khi build (ví dụ `docker tag cvat/ui:dev cvat/ui:dev-backup`) để rollback.
+
+---
+
+## 3. Chuẩn bị task 3D
+
+Cách nhanh nhất để thử: tạo task 3D với file `test-data/synthetic/n101c_synthetic_task.zip` (2 frame LiDAR mô phỏng, có GT trong `test-data/synthetic/gt.json`).
+
+1. **Tasks → + → Create a new task.**
+2. Thêm label kiểu **Cuboid**, tên trùng class để tự nhận kích thước: `car`, `truck`, `bus`, `trailer`, `construction_vehicle`, `bicycle`, `motorcycle`, `pedestrian`, `traffic_cone`, `barrier`. Tên được so khớp không phân biệt hoa thường và có alias (`vehicle.car`, `person`, `van`, …).
+3. Upload file zip rồi **Submit & Open**.
+
+**Dữ liệu nuScenes** (sau khi tải và giải nén v1.0-mini):
+
+```powershell
+python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out ../data/nuscenes_task_s10_6cam --per-scene 10 --sweeps 10 --intensity --cameras all --zip-name n101c_nuscenes_mini_s10_6cam_task.zip
+```
+
+- Mỗi scene lấy 10 frame; PCD ghép 10 sweep và giữ intensity (detector cần dữ liệu này); kèm ảnh 6 camera làm related images.
+- Khi tạo task, đặt **Segment size = 10** để mỗi job là một scene.
+- Scene thuộc tập *mini_val* (scene-0103, scene-0916) là scene detector chưa thấy khi train, nên dùng chúng để đánh giá.
+
+---
+
+## 4. Cách dùng trong job 3D
+
+### 4.1 Auto cuboid
+
+1. Mở job 3D. Ở thanh công cụ bên trái, rê chuột vào biểu tượng hình khối (tooltip **Draw a cuboid**) để mở popover.
+2. Chọn **Label**. Khối **Auto cuboid (click object)** hiện kích thước chuẩn L / W / H của class (sửa được; **Reset** để về giá trị profile).
+3. Bấm **Auto (click)** (hoặc phím **A**, dùng label đang chọn gần nhất).
+4. Click vào **điểm** của vật thể trong khung nhìn chính. Cuboid đề xuất hiện ra, màu theo mức tin cậy; thanh thông báo nói rõ mức tin cậy và cảnh báo.
+5. Xử lý đề xuất:
+
+| Phím / thao tác | Tác dụng |
+|---|---|
+| Click chỗ khác | Ước lượng lại tại điểm mới |
+| **Y** | Xoay đề xuất 180° (đổi đầu / đuôi) |
+| **Shift+Y** | Xoay đề xuất 90° |
+| **Enter** | Chấp nhận, tiếp tục vẽ vật thể khác |
+| **Double-click** | Chấp nhận và thoát chế độ |
+| **Esc** | Huỷ đề xuất |
+| **A** (khi đang vẽ) | Thoát chế độ auto |
+
+6. Chỉnh tiếp trong 3 side view như cuboid thường nếu cần, rồi **Save** (Ctrl+S).
+
+Mức tin cậy **low** nghĩa là hộp cần kiểm tra kỹ (ít điểm, bị che, yaw không chắc). Không nên bỏ qua bước kiểm tra với mức medium trên dữ liệu khác nuScenes.
+
+### 4.2 Các tuỳ chọn trong popover
+
+| Tuỳ chọn | Ý nghĩa |
+|---|---|
+| **Profile** | Bộ kích thước chuẩn. Mặc định `nuScenes v1.0-mini (measured)` |
+| **Adapt size to points** | Nới kích thước theo đám điểm quan sát được, giới hạn trong khoảng p5–p95 của profile |
+| **Use 3D detector** | Dùng hộp của detector khi click (cần mục 5). Không có hộp ở chỗ click → quay về ước lượng hình học |
+| **Heading** | Theo class: *Front / back* (có đầu xe), *Axis only* (chỉ trục, ví dụ barrier), *None (yaw 0)* (ví dụ traffic cone) |
+| **Front axis** | Trục cục bộ của cuboid chỉ về đầu vật thể: +X (đỏ, mặc định), +Y (xanh lá), −X, −Y. Đặt theo guideline của dự án |
+
+Mọi tuỳ chọn và kích thước sửa tay được lưu trong `localStorage` của trình duyệt, theo từng người dùng / máy, chưa đồng bộ giữa các máy.
+
+### 4.3 Tô màu point cloud
+
+Thanh bên phải → **Appearance** → **Point color**: *Original*, *Height (z)*, *Distance from sensor*. Xanh dương = thấp / gần, đỏ = cao / xa.
+
+### 4.4 Đổi phím tắt
+
+Phím **A** có tên *Auto cuboid mode* trong menu tài khoản (góc phải trên) → **Settings** → tab **Shortcuts**, đổi được như các phím khác của CVAT.
+
+---
+
+## 5. (Tuỳ chọn) Cài 3D detector CenterPoint
+
+Cần GPU NVIDIA và `nuctl` 1.16.3. Trên Windows chạy `nuctl` trong WSL.
+
+1. Chạy CVAT kèm nuclio:
+
+   ```powershell
+   docker compose -f docker-compose.yml -f components/serverless/docker-compose.serverless.yml up -d
+   ```
+
+2. Build image nền của detector (torch 2.1, mmcv 2.1, mmdet3d 1.4):
+
+   ```powershell
+   docker build -t n101c/detector:0.1 n1-01c/detector
+   ```
+
+3. Tải checkpoint CenterPoint của OpenMMLab (36 MB):
+   `https://download.openmmlab.com/mmdetection3d/v1.0.0_models/centerpoint/centerpoint_01voxel_second_secfpn_circlenms_4x8_cyclic_20e_nus/centerpoint_01voxel_second_secfpn_circlenms_4x8_cyclic_20e_nus_20220810_030004-9061688e.pth`
+
+4. Tạo một thư mục deploy chứa 3 file: `n1-01c/detector/nuclio/main.py`, `n1-01c/detector/nuclio/function-gpu.yaml`, và checkpoint **đổi tên thành `centerpoint_voxel01_nus.pth`**. Trong thư mục đó chạy:
+
+   ```bash
+   nuctl deploy --project-name cvat --path . --file ./function-gpu.yaml --platform local \
+     --env CVAT_FUNCTIONS_REDIS_HOST=cvat_redis_ondisk --env CVAT_FUNCTIONS_REDIS_PORT=6666 \
+     --platform-config '{"attributes": {"network": "cvat_cvat"}}'
+   ```
+
+5. Kiểm tra: trang **Models** của CVAT có *N1-01C CenterPoint 3D (nuScenes)*. Trong popover bật **Use 3D detector**.
+
+Ghi chú:
+- Function dùng cổng cố định 62100. Lần gọi đầu mất 10–25 s để nạp model, sau đó ~2–3 s/frame (GTX 1050 Ti).
+- Model chỉ train trên nuScenes (LiDAR 32 tia, 10 sweep + intensity). Trên dữ liệu / cảm biến khác **chưa được đánh giá**.
+- Sau khi Docker Desktop khởi động lại, nếu `traefik` hoặc `nuclio` dừng với mã 127: `docker start traefik nuclio`.
+- Gỡ function: `nuctl delete function n101c-centerpoint --platform local`.
+
+---
+
+## 6. Test và đánh giá offline
+
+```powershell
+node n1-01c/tests/test_auto_cuboid.mjs
+```
+
+Chạy 17 test thuật toán trên dữ liệu synthetic (không cần CVAT); kết quả ghi vào `n1-01c/results/synthetic_eval.*`.
+
+Đánh giá trên nuScenes (cần dữ liệu đã chuyển đổi):
+
+```powershell
+python n1-01c/tools/nuscenes_prepare.py --root D:/Datasets/nuscenes-mini --version v1.0-mini --out ../data/nuscenes_eval --cvat-frames 10
+```
+```powershell
+node n1-01c/tools/eval_offline.mjs --frames ../data/nuscenes_eval/frames.json --profile nuscenes --frame-step 4 --tag nuscenes_mini
+```
+
+---
+
+## 7. Thêm class / profile kích thước
+
+Sửa `cvat-ui/src/utils/auto-cuboid-priors.ts`:
+- thêm class: một dòng `stat([L, W, H], [p5...], [p95...], n)` trong profile;
+- thêm tên gọi khác: một mục trong `ALIASES`;
+- thêm profile mới (ví dụ đo từ annotation của dự án): một mục trong `DIMENSION_PRIOR_PROFILES`.
+
+Sau đó build lại image UI (mục 2).
+
+---
+
+## 8. Cấu trúc thư mục `n1-01c/`
+
+| Đường dẫn | Nội dung |
+|---|---|
+| `N1-01C_FINAL_REPORT.md`, `N1-01C_TECHNICAL_PROPOSAL.md` | Báo cáo, đề xuất kỹ thuật |
+| `tests/test_auto_cuboid.mjs` | Test thuật toán |
+| `tools/` | Chuyển đổi nuScenes, tạo task, mô phỏng LiDAR, đánh giá offline |
+| `detector/` | Dockerfile và nuclio function của CenterPoint |
+| `test-data/synthetic/` | Task synthetic và GT |
+| `results/`, `logs/` | Kết quả đo và log build / đánh giá |
+
+Mã nguồn tính năng: `cvat-canvas3d/src/typescript/autoCuboid.ts`, `pointColors.ts`, `canvas3dView.ts`; `cvat-ui/src/utils/auto-cuboid-*.ts`, `point-color-settings.ts`; `cvat-ui/src/components/annotation-page/standard-workspace/controls-side-bar/auto-cuboid-settings.tsx`.
