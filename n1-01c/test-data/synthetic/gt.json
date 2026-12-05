@@ -1,0 +1,199 @@
+{
+  "dataset": "SYNTHETIC (n1-01c/tools/lidar_sim.mjs)",
+  "frames": [
+    {
+      "name": "scene_00",
+      "pcd": "pointcloud/scene_00.pcd",
+      "boxes": [
+        {
+          "id": "A",
+          "label": "car",
+          "cx": 8,
+          "cy": 6,
+          "yaw": 0.5235987755982988,
+          "testCase": "1. Car (full)",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 370
+        },
+        {
+          "id": "B",
+          "label": "truck",
+          "cx": -10,
+          "cy": 10,
+          "yaw": -1.0471975511965976,
+          "testCase": "2. Truck (full)",
+          "l": 7.5,
+          "w": 2.5,
+          "h": 3.2,
+          "cz": -0.24,
+          "points": 645
+        },
+        {
+          "id": "C",
+          "label": "bus",
+          "cx": 4,
+          "cy": -18,
+          "yaw": 0.08726646259971647,
+          "testCase": "3. Bus",
+          "l": 11.5,
+          "w": 2.9,
+          "h": 3.3,
+          "cz": -0.19000000000000017,
+          "points": 860
+        },
+        {
+          "id": "D",
+          "label": "pedestrian",
+          "cx": 5,
+          "cy": -4,
+          "yaw": 0,
+          "testCase": "4. Pedestrian",
+          "l": 0.6,
+          "w": 0.55,
+          "h": 1.75,
+          "cz": -0.9650000000000001,
+          "points": 247
+        },
+        {
+          "id": "E",
+          "label": "car",
+          "cx": 19,
+          "cy": -0.2,
+          "yaw": 0,
+          "testCase": "5. Occluded car (behind F)",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 29
+        },
+        {
+          "id": "F",
+          "label": "car",
+          "cx": 13,
+          "cy": -1,
+          "yaw": 0,
+          "testCase": "occluder",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 203
+        },
+        {
+          "id": "G",
+          "label": "car",
+          "cx": 40,
+          "cy": 26,
+          "yaw": 1.3089969389957472,
+          "testCase": "6. Sparse car (48 m)",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 2
+        },
+        {
+          "id": "H",
+          "label": "car",
+          "cx": -8,
+          "cy": -6,
+          "yaw": 0,
+          "testCase": "7. Car next to car",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 541
+        },
+        {
+          "id": "I",
+          "label": "car",
+          "cx": -8,
+          "cy": -8.35,
+          "yaw": 0,
+          "testCase": "7. Car next to car",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 190
+        }
+      ]
+    },
+    {
+      "name": "scene_01",
+      "pcd": "pointcloud/scene_01.pcd",
+      "boxes": [
+        {
+          "id": "J",
+          "label": "car",
+          "cx": 10,
+          "cy": 0,
+          "yaw": 0,
+          "testCase": "10. Yaw 0°",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 341
+        },
+        {
+          "id": "K",
+          "label": "car",
+          "cx": 0,
+          "cy": 12,
+          "yaw": 0.7853981633974483,
+          "testCase": "10. Yaw 45° (+outliers)",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 391
+        },
+        {
+          "id": "L",
+          "label": "car",
+          "cx": -11,
+          "cy": 3,
+          "yaw": 1.5707963267948966,
+          "testCase": "10. Yaw 90° (+outliers)",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 457
+        },
+        {
+          "id": "M",
+          "label": "car",
+          "cx": -4,
+          "cy": -12,
+          "yaw": 2.356194490192345,
+          "testCase": "10. Yaw 135° (+outliers)",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 383
+        },
+        {
+          "id": "N",
+          "label": "car",
+          "cx": 9,
+          "cy": -9,
+          "yaw": -0.5235987755982988,
+          "testCase": "9./10. Yaw -30° with outliers",
+          "l": 4.4,
+          "w": 1.85,
+          "h": 1.6,
+          "cz": -1.04,
+          "points": 255
+        }
+      ]
+    }
+  ]
+}

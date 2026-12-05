@@ -1,0 +1,516 @@
+{
+  "generatedAt": "2026-12-05T14:10:05.265Z",
+  "dataset": "SYNTHETIC (lidar_sim.mjs)",
+  "priors": {
+    "car": {
+      "length": 4.61,
+      "width": 1.95,
+      "height": 1.72
+    },
+    "truck": {
+      "length": 6.74,
+      "width": 2.46,
+      "height": 2.73
+    },
+    "bus": {
+      "length": 11,
+      "width": 2.95,
+      "height": 3.5
+    },
+    "pedestrian": {
+      "length": 0.73,
+      "width": 0.66,
+      "height": 1.75
+    }
+  },
+  "gtSizes": {
+    "car": {
+      "l": 4.4,
+      "w": 1.85,
+      "h": 1.6
+    },
+    "truck": {
+      "l": 7.5,
+      "w": 2.5,
+      "h": 3.2
+    },
+    "bus": {
+      "l": 11.5,
+      "w": 2.9,
+      "h": 3.3
+    },
+    "pedestrian": {
+      "l": 0.6,
+      "w": 0.55,
+      "h": 1.75
+    }
+  },
+  "rows": [
+    {
+      "name": "1. Car, 10 m, yaw 30°",
+      "expected": "Cuboid generated",
+      "status": "ok",
+      "confidence": "medium",
+      "clusterSize": 313,
+      "warnings": "merged_fragments,heading_ambiguous",
+      "yawErr180": 0.5,
+      "centerErrXY": 0.089,
+      "centerErrZ": 0.049,
+      "dimAbs": {
+        "l": 0.20999999999999996,
+        "w": 0.09999999999999987,
+        "h": 0.11999999999999988
+      },
+      "ms": 39.6,
+      "pass": true,
+      "note": "gtPoints=365"
+    },
+    {
+      "name": "2. Truck, 14 m, yaw -60°",
+      "expected": "Cuboid generated",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 596,
+      "warnings": "heading_ambiguous",
+      "yawErr180": 0.13,
+      "centerErrXY": 0.417,
+      "centerErrZ": 0.242,
+      "dimAbs": {
+        "l": 0.7599999999999998,
+        "w": 0.040000000000000036,
+        "h": 0.4700000000000002
+      },
+      "ms": 40.6,
+      "pass": true,
+      "note": "gtPoints=656"
+    },
+    {
+      "name": "3. Bus, 18 m, yaw 5°",
+      "expected": "Cuboid generated",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 805,
+      "warnings": "heading_ambiguous",
+      "yawErr180": 0,
+      "centerErrXY": 0.032,
+      "centerErrZ": 0.091,
+      "dimAbs": {
+        "l": 0.5,
+        "w": 0.050000000000000266,
+        "h": 0.20000000000000018
+      },
+      "ms": 26.3,
+      "pass": true,
+      "note": "gtPoints=849"
+    },
+    {
+      "name": "4. Pedestrian, 7 m",
+      "expected": "Cuboid generated, yaw flagged undefined",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 125,
+      "warnings": "yaw_undefined_symmetric",
+      "yawErr180": 40,
+      "centerErrXY": 0.077,
+      "centerErrZ": 0.011,
+      "dimAbs": {
+        "l": 0.13,
+        "w": 0.10999999999999999,
+        "h": 0
+      },
+      "ms": 7.6,
+      "pass": true,
+      "note": "gtPoints=146"
+    },
+    {
+      "name": "5. Car occluded by car in front",
+      "expected": "Cuboid generated, accurate or flagged",
+      "status": "low_confidence",
+      "confidence": "low",
+      "clusterSize": 48,
+      "warnings": "merged_fragments,heading_ambiguous,yaw_low_agreement",
+      "yawErr180": 89,
+      "centerErrXY": 2.776,
+      "centerErrZ": 0.052,
+      "dimAbs": {
+        "l": 0.20999999999999996,
+        "w": 0.09999999999999987,
+        "h": 0.11999999999999988
+      },
+      "ms": 25.1,
+      "pass": true,
+      "note": "gtPoints=19"
+    },
+    {
+      "name": "6. Sparse: car at 48 m",
+      "expected": "Graceful: generated & flagged or accurate",
+      "status": "low_confidence",
+      "confidence": "low",
+      "clusterSize": 13,
+      "warnings": "no_ground,heading_ambiguous",
+      "yawErr180": 0,
+      "centerErrXY": 0.114,
+      "centerErrZ": 0.779,
+      "dimAbs": {
+        "l": 0.20999999999999996,
+        "w": 0.09999999999999987,
+        "h": 0.11999999999999988
+      },
+      "ms": 5.8,
+      "pass": true,
+      "note": "gtPoints=15"
+    },
+    {
+      "name": "6b. Very sparse: car at 65 m, 60% dropout",
+      "expected": "Graceful fallback (low confidence)",
+      "status": "insufficient_points",
+      "confidence": "low",
+      "clusterSize": 1,
+      "warnings": "no_ground,few_points,yaw_undefined_few_points",
+      "yawErr180": 20,
+      "centerErrXY": 2.213,
+      "centerErrZ": 0.424,
+      "dimAbs": {
+        "l": 0.20999999999999996,
+        "w": 0.09999999999999987,
+        "h": 0.11999999999999988
+      },
+      "ms": 0.5,
+      "pass": true,
+      "note": "gtPoints=2"
+    },
+    {
+      "name": "7. Car next to car (0.5 m gap)",
+      "expected": "Not merged with neighbour",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 322,
+      "warnings": "heading_ambiguous",
+      "yawErr180": 0.38,
+      "centerErrXY": 0.082,
+      "centerErrZ": 0.049,
+      "dimAbs": {
+        "l": 0.20999999999999996,
+        "w": 0.09999999999999987,
+        "h": 0.11999999999999988
+      },
+      "ms": 22,
+      "pass": true,
+      "note": "gtPoints=371"
+    },
+    {
+      "name": "8a. Click on empty space (no point)",
+      "expected": "Error, no cuboid",
+      "status": "no_point",
+      "confidence": "none",
+      "clusterSize": 0,
+      "warnings": "",
+      "yawErr180": null,
+      "centerErrXY": null,
+      "centerErrZ": null,
+      "dimAbs": null,
+      "ms": 0,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "8b. Click on the road surface",
+      "expected": "Error, no cuboid",
+      "status": "ground_click",
+      "confidence": "none",
+      "clusterSize": 0,
+      "warnings": "",
+      "yawErr180": null,
+      "centerErrXY": null,
+      "centerErrZ": null,
+      "dimAbs": null,
+      "ms": 3.6,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "name": "9. Car with 5% random outliers",
+      "expected": "Cuboid generated",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 552,
+      "warnings": "heading_ambiguous",
+      "yawErr180": 0.37,
+      "centerErrXY": 0.019,
+      "centerErrZ": 0.05,
+      "dimAbs": {
+        "l": 0.20999999999999996,
+        "w": 0.09999999999999987,
+        "h": 0.11999999999999988
+      },
+      "ms": 24.2,
+      "pass": true,
+      "note": "gtPoints=630"
+    },
+    {
+      "name": "10. Yaw sweep 0..170° (18 cars)",
+      "expected": "Yaw within 5° (p90)",
+      "status": "sweep",
+      "confidence": "-",
+      "clusterSize": null,
+      "warnings": "",
+      "yawErr180": 0.31,
+      "centerErrXY": 0.082,
+      "centerErrZ": null,
+      "dimAbs": null,
+      "ms": null,
+      "pass": true,
+      "note": "p90 yaw err=0.75°, max=1.13°"
+    },
+    {
+      "name": "11. Random click anywhere on car (10x)",
+      "expected": "Same cuboid",
+      "status": "ok",
+      "confidence": "medium",
+      "clusterSize": 227,
+      "warnings": "single_face,heading_ambiguous",
+      "yawErr180": 0.12,
+      "centerErrXY": 0.064,
+      "centerErrZ": 0.048,
+      "dimAbs": {
+        "l": 0.20999999999999996,
+        "w": 0.09999999999999987,
+        "h": 0.11999999999999988
+      },
+      "ms": 7.4,
+      "pass": true,
+      "note": "worst cXY+yaw/100=0.06"
+    },
+    {
+      "name": "12. Click on every return of a car",
+      "expected": "Object points used for every click",
+      "status": "ok",
+      "confidence": "medium",
+      "clusterSize": 164,
+      "warnings": "single_face,heading_ambiguous",
+      "yawErr180": 0.5,
+      "centerErrXY": 0.131,
+      "centerErrZ": 0.05,
+      "dimAbs": {
+        "l": 0.20999999999999996,
+        "w": 0.09999999999999987,
+        "h": 0.11999999999999988
+      },
+      "ms": 2.5,
+      "pass": true,
+      "note": "clicks=195, clusters<5 pts=0"
+    },
+    {
+      "name": "13. Sparse side click, car behind",
+      "expected": "Accurate or flagged low",
+      "status": "low_confidence",
+      "confidence": "low",
+      "clusterSize": 34,
+      "warnings": "merged_fragments,heading_ambiguous",
+      "yawErr180": 0.75,
+      "centerErrXY": 3.869,
+      "centerErrZ": 0.055,
+      "dimAbs": {
+        "l": 0.20999999999999996,
+        "w": 0.09999999999999987,
+        "h": 0.11999999999999988
+      },
+      "ms": 6.6,
+      "pass": true,
+      "note": "side clicks=5, wrong & not low=0"
+    },
+    {
+      "name": "14. Car partly hidden by car in front",
+      "expected": "Accurate or flagged low",
+      "status": "low_confidence",
+      "confidence": "low",
+      "clusterSize": 32,
+      "warnings": "single_face,heading_ambiguous,partial_view",
+      "yawErr180": 0.87,
+      "centerErrXY": 2.223,
+      "centerErrZ": 0.056,
+      "dimAbs": {
+        "l": 0.20999999999999996,
+        "w": 0.09999999999999987,
+        "h": 0.11999999999999988
+      },
+      "ms": 1.2,
+      "pass": true,
+      "note": "clicks=31, wrong & not low=0"
+    },
+    {
+      "name": "15. Detector click-to-select (logic)",
+      "expected": "Box under the click, class first",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 0,
+      "warnings": "",
+      "yawErr180": null,
+      "centerErrXY": null,
+      "centerErrZ": null,
+      "dimAbs": null,
+      "ms": 0,
+      "pass": true,
+      "note": "car=car, truck=truck, low=null, none=null, pedestrian=medium"
+    },
+    {
+      "name": "16. Heading turns and convention (logic)",
+      "expected": "Same footprint, axis/front as configured",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 0,
+      "warnings": "",
+      "yawErr180": null,
+      "centerErrXY": null,
+      "centerErrZ": null,
+      "dimAbs": null,
+      "ms": 0,
+      "pass": true,
+      "note": "Y 180°, Shift+Y 90°, front +Y, axis, fixed"
+    },
+    {
+      "name": "17. Point colors height / distance",
+      "expected": "Blue low/near, red high/far, outliers ignored",
+      "status": "ok",
+      "confidence": "-",
+      "clusterSize": 0,
+      "warnings": "",
+      "yawErr180": null,
+      "centerErrXY": null,
+      "centerErrZ": null,
+      "dimAbs": null,
+      "ms": 0,
+      "pass": true,
+      "note": "height -1.7..2.1 m, distance 0..48 m"
+    }
+  ],
+  "sweep": [
+    {
+      "yawDeg": 0,
+      "azimuthDeg": 4.2,
+      "yawErr180": 0.38,
+      "centerErrXY": 0.076,
+      "confidence": "medium"
+    },
+    {
+      "yawDeg": 10,
+      "azimuthDeg": 22.3,
+      "yawErr180": 0.13,
+      "centerErrXY": 0.087,
+      "confidence": "low"
+    },
+    {
+      "yawDeg": 20,
+      "azimuthDeg": 351.7,
+      "yawErr180": 0.37,
+      "centerErrXY": 0.08,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 30,
+      "azimuthDeg": 251.7,
+      "yawErr180": 0,
+      "centerErrXY": 0.087,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 40,
+      "azimuthDeg": 187.7,
+      "yawErr180": 0.13,
+      "centerErrXY": 0.083,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 50,
+      "azimuthDeg": 146,
+      "yawErr180": 0.13,
+      "centerErrXY": 0.015,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 60,
+      "azimuthDeg": 167.8,
+      "yawErr180": 0,
+      "centerErrXY": 0.106,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 70,
+      "azimuthDeg": 86.4,
+      "yawErr180": 0.62,
+      "centerErrXY": 0.075,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 80,
+      "azimuthDeg": 199.2,
+      "yawErr180": 0.25,
+      "centerErrXY": 0.1,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 90,
+      "azimuthDeg": 262.7,
+      "yawErr180": 0.13,
+      "centerErrXY": 0.085,
+      "confidence": "medium"
+    },
+    {
+      "yawDeg": 100,
+      "azimuthDeg": 92.8,
+      "yawErr180": 1.13,
+      "centerErrXY": 0.062,
+      "confidence": "low"
+    },
+    {
+      "yawDeg": 110,
+      "azimuthDeg": 56.1,
+      "yawErr180": 0.25,
+      "centerErrXY": 0.094,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 120,
+      "azimuthDeg": 275.1,
+      "yawErr180": 0.5,
+      "centerErrXY": 0.08,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 130,
+      "azimuthDeg": 186.6,
+      "yawErr180": 0,
+      "centerErrXY": 0.1,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 140,
+      "azimuthDeg": 71,
+      "yawErr180": 0.25,
+      "centerErrXY": 0.104,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 150,
+      "azimuthDeg": 132.5,
+      "yawErr180": 0.75,
+      "centerErrXY": 0.069,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 160,
+      "azimuthDeg": 105.6,
+      "yawErr180": 0.37,
+      "centerErrXY": 0.095,
+      "confidence": "high"
+    },
+    {
+      "yawDeg": 170,
+      "azimuthDeg": 192.5,
+      "yawErr180": 0.12,
+      "centerErrXY": 0.082,
+      "confidence": "high"
+    }
+  ],
+  "failures": 0
+}

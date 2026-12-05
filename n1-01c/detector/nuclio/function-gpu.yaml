@@ -1,0 +1,59 @@
+metadata:
+  name: n101c-centerpoint
+  namespace: cvat
+  annotations:
+    name: N1-01C CenterPoint 3D (nuScenes)
+    type: detector
+    spec: |
+      [
+        { "id": 0, "name": "car", "type": "cuboid" },
+        { "id": 1, "name": "truck", "type": "cuboid" },
+        { "id": 2, "name": "construction_vehicle", "type": "cuboid" },
+        { "id": 3, "name": "bus", "type": "cuboid" },
+        { "id": 4, "name": "trailer", "type": "cuboid" },
+        { "id": 5, "name": "barrier", "type": "cuboid" },
+        { "id": 6, "name": "motorcycle", "type": "cuboid" },
+        { "id": 7, "name": "bicycle", "type": "cuboid" },
+        { "id": 8, "name": "pedestrian", "type": "cuboid" },
+        { "id": 9, "name": "traffic_cone", "type": "cuboid" }
+      ]
+
+spec:
+  description: CenterPoint voxel 0.1 (mmdetection3d, trained on nuScenes) for N1-01C click-to-select cuboids
+  runtime: 'python:3.10'
+  handler: main:handler
+  eventTimeout: 120s
+
+  build:
+    image: cvat.n101c.centerpoint:latest-gpu
+    # local image built from n1-01c/detector/Dockerfile (torch 2.1 cu118, mmcv 2.1, mmdet3d 1.4)
+    baseImage: n101c/detector:0.1
+    noBaseImagesPull: true
+    directives:
+      preCopy:
+        - kind: ENV
+          value: NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility
+        - kind: WORKDIR
+          value: /opt/nuclio
+
+  triggers:
+    myHttpTrigger:
+      numWorkers: 1
+      kind: 'http'
+      workerAvailabilityTimeoutMilliseconds: 10000
+      attributes:
+        # fixed host port: without it Docker assigns a new random port after a restart while CVAT
+        # keeps calling the port recorded at deploy time (-> 503 "connection refused")
+        port: 62100
+        maxRequestBodySize: 134217728 # 128MB (multi-sweep PCD, base64)
+
+  resources:
+    limits:
+      nvidia.com/gpu: 1
+
+  platform:
+    attributes:
+      restartPolicy:
+        name: always
+        maximumRetryCount: 3
+      mountMode: volume

@@ -32,6 +32,7 @@ import { filterApplicableForType } from 'utils/filter-applicable-labels';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { ShortcutScope } from 'utils/enums';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
+import { startAutoCuboid } from 'utils/auto-cuboid-start';
 
 interface Props {
     keyMap: KeyMap;
@@ -40,11 +41,13 @@ interface Props {
     normalizedKeyMap: Record<string, string>;
     labels: Label[];
     jobInstance: any;
+    activeLabelID: number | null;
     repeatDrawShape(): void;
     redrawShape(): void;
     pasteShape(): void;
     resetGroup(): void;
     updateActiveControl(activeControl: ActiveControl): void;
+    onAutoCuboidStart(labelID: number): void;
 }
 
 const componentShortcuts: Record<string, KeyMapItem> = {
@@ -59,6 +62,14 @@ const componentShortcuts: Record<string, KeyMapItem> = {
         description:
             'Repeat the latest procedure of drawing with the same parameters',
         sequences: ['n'],
+        scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
+    },
+    // N1-01C
+    SWITCH_AUTO_CUBOID_MODE_STANDARD_3D_CONTROLS: {
+        name: 'Auto cuboid mode',
+        description: 'Start (or stop) drawing a cuboid by clicking on the object, ' +
+            'with the latest used label and the auto cuboid settings of the Draw cuboid popover',
+        sequences: ['a'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
     },
     SWITCH_REDRAW_MODE_STANDARD_3D_CONTROLS: {
@@ -110,6 +121,9 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         normalizedKeyMap,
         keyMap,
         labels,
+        jobInstance,
+        activeLabelID,
+        onAutoCuboidStart,
         redrawShape,
         repeatDrawShape,
         updateActiveControl,
@@ -136,6 +150,20 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         } else {
             canvasInstance.draw({ enabled: false });
         }
+    };
+
+    // N1-01C: auto cuboid with the latest used cuboid label (else the first one); pressed while drawing: stop
+    const handleAutoCuboidMode = (event: KeyboardEvent | undefined): void => {
+        preventDefault(event);
+        if (activeControl === ActiveControl.DRAW_CUBOID) {
+            // the 3D canvas ignores draw({ enabled: false }) while drawing: cancel, as Esc does
+            canvasInstance.cancel();
+            return;
+        }
+        const label = applicableLabels.find((item) => item.id === activeLabelID) ?? applicableLabels[0];
+        if (!label || typeof label.id !== 'number') return;
+        startAutoCuboid(canvasInstance, label.name, jobInstance);
+        onAutoCuboidStart(label.id);
     };
 
     const dynamicMergeIconProps =
@@ -227,6 +255,9 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         },
         SWITCH_REDRAW_MODE_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
             handleDrawMode(event, 'redraw');
+        },
+        SWITCH_AUTO_CUBOID_MODE_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
+            handleAutoCuboidMode(event);
         },
     } : { ...handlers };
 

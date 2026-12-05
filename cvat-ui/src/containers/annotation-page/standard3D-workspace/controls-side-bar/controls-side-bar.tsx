@@ -12,9 +12,11 @@ import {
     redrawShapeAsync,
     repeatDrawShapeAsync,
     resetAnnotationsGroup,
+    rememberObject,
 } from 'actions/annotation-actions';
 import ControlsSideBarComponent from 'components/annotation-page/standard3D-workspace/controls-side-bar/controls-side-bar';
 import { ActiveControl, CombinedState } from 'reducers';
+import { ObjectType, ShapeType } from 'cvat-core-wrapper';
 
 interface StateToProps {
     canvasInstance: Canvas3d;
@@ -23,6 +25,7 @@ interface StateToProps {
     normalizedKeyMap: Record<string, string>;
     labels: any[];
     jobInstance: any;
+    activeLabelID: number | null;
 }
 
 interface DispatchToProps {
@@ -31,6 +34,7 @@ interface DispatchToProps {
     pasteShape(): void;
     resetGroup(): void;
     updateActiveControl(activeControl: ActiveControl): void;
+    onAutoCuboidStart(labelID: number): void;
 }
 
 function mapStateToProps(state: CombinedState): StateToProps {
@@ -38,6 +42,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
         annotation: {
             canvas: { instance: canvasInstance, activeControl },
             job: { labels, instance: jobInstance },
+            drawing: { activeLabelID },
         },
         shortcuts: { keyMap, normalizedKeyMap },
     } = state;
@@ -49,6 +54,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
         keyMap,
         labels,
         jobInstance,
+        activeLabelID: activeLabelID ?? null,
     };
 }
 
@@ -68,6 +74,13 @@ function dispatchToProps(dispatch: any): DispatchToProps {
         },
         updateActiveControl(activeControl: ActiveControl): void {
             dispatch(updateActiveControlAction(activeControl));
+        },
+        onAutoCuboidStart(labelID: number): void {
+            dispatch(rememberObject({
+                activeObjectType: ObjectType.SHAPE,
+                activeShapeType: ShapeType.CUBOID,
+                activeLabelID: labelID,
+            }));
         },
     };
 }

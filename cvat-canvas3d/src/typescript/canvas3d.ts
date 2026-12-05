@@ -132,3 +132,5 @@ export {
 };
 
 export type { ViewsDOM };
+export type { AutoCuboidDetection, AutoCuboidHeadingMode } from './autoCuboid';
+export type { PointColorMode } from './pointColors';

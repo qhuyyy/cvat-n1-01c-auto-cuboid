@@ -1,0 +1,182 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.ui
+#1 transferring dockerfile: 1.25kB 0.0s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for docker.io/library/node:lts-slim
+#2 DONE 0.9s
+
+#3 [internal] load metadata for docker.io/nginxinc/nginx-unprivileged:1.31.7-alpine3.24-slim
+#3 DONE 1.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 33B
+#4 transferring context: 232B done
+#4 DONE 0.1s
+
+#5 [stage-1 1/4] FROM docker.io/nginxinc/nginx-unprivileged:1.31.7-alpine3.24-slim@sha256:a8cb0f33d51fa107c96fd2bd3a71aaf564ec131e9d2bdf8700944f0ed8b170d7
+#5 resolve docker.io/nginxinc/nginx-unprivileged:1.31.7-alpine3.24-slim@sha256:a8cb0f33d51fa107c96fd2bd3a71aaf564ec131e9d2bdf8700944f0ed8b170d7 0.1s done
+#5 DONE 0.1s
+
+#6 [cvat-ui  1/18] FROM docker.io/library/node:lts-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+#6 resolve docker.io/library/node:lts-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 0.1s done
+#6 DONE 0.1s
+
+#7 [internal] load build context
+#7 transferring context: 26.84MB 2.7s done
+#7 DONE 2.8s
+
+#8 [cvat-ui 14/18] COPY cvat-core/ /tmp/cvat-core/
+#8 CACHED
+
+#9 [cvat-ui 15/18] COPY cvat-canvas3d/ /tmp/cvat-canvas3d/
+#9 DONE 0.1s
+
+#10 [cvat-ui 16/18] COPY cvat-canvas/ /tmp/cvat-canvas/
+#10 DONE 0.1s
+
+#11 [cvat-ui 13/18] COPY cvat-data/ /tmp/cvat-data/
+#11 CACHED
+
+#12 [cvat-ui  7/18] COPY cvat-canvas/package.json /tmp/cvat-canvas/
+#12 CACHED
+
+#13 [cvat-ui 12/18] RUN DISABLE_HUSKY=1 yarn install --immutable
+#13 CACHED
+
+#14 [cvat-ui 15/18] COPY cvat-canvas3d/ /tmp/cvat-canvas3d/
+#14 CACHED
+
+#15 [cvat-ui  5/18] COPY yarn.lock /tmp/
+#15 CACHED
+
+#16 [cvat-ui  6/18] COPY cvat-core/package.json /tmp/cvat-core/
+#16 CACHED
+
+#17 [cvat-ui  9/18] COPY cvat-ui/package.json /tmp/cvat-ui/
+#17 CACHED
+
+#18 [cvat-ui  3/18] COPY .yarnrc.yml /tmp/
+#18 CACHED
+
+#19 [cvat-ui 11/18] WORKDIR /tmp/
+#19 CACHED
+
+#20 [cvat-ui  4/18] COPY package.json /tmp/
+#20 CACHED
+
+#21 [cvat-ui  2/18] RUN npm install -g corepack
+#21 CACHED
+
+#22 [cvat-ui 14/18] COPY cvat-core/ /tmp/cvat-core/
+#22 CACHED
+
+#23 [cvat-ui  8/18] COPY cvat-canvas3d/package.json /tmp/cvat-canvas3d/
+#23 CACHED
+
+#24 [cvat-ui 10/18] COPY cvat-data/package.json /tmp/cvat-data/
+#24 CACHED
+
+#25 [cvat-ui 16/18] COPY cvat-canvas/ /tmp/cvat-canvas/
+#25 CACHED
+
+#26 [cvat-ui 17/18] COPY cvat-ui/ /tmp/cvat-ui/
+#26 DONE 0.3s
+
+#27 [cvat-ui 18/18] RUN CLIENT_PLUGINS="${CLIENT_PLUGINS}" SOURCE_MAPS_ENABLED="false" yarn run build:cvat-ui
+#27 2.773 Source maps:  disabled
+#27 2.773 Plugins:
+#27 2.773 - /tmp/cvat-ui/plugins/sam/src/ts/index.tsx
+#27 ...
+
+#28 [stage-1 3/4] COPY cvat-ui/robots.txt /usr/share/nginx/html/
+#28 CACHED
+
+#27 [cvat-ui 18/18] RUN CLIENT_PLUGINS="${CLIENT_PLUGINS}" SOURCE_MAPS_ENABLED="false" yarn run build:cvat-ui
+#27 182.5 assets by path assets/ 92.3 MiB
+#27 182.5   assets by path assets/*.mjs 4.88 MiB 18 assets
+#27 182.5   assets by path assets/*.js 19.9 MiB 10 assets
+#27 182.5   assets by path assets/*.wasm 58.4 MiB 3 assets
+#27 182.5   assets by path assets/*.png 393 KiB
+#27 182.5     asset assets/point_cloud_preview.png 241 KiB [emitted] [from: src/assets/point_cloud_preview.png] [copied]
+#27 182.5     + 2 assets
+#27 182.5   asset assets/decoder.onnx 8.34 MiB [emitted] [from: plugins/sam/assets/decoder.onnx] [copied] [big]
+#27 182.5   asset assets/github-star-prompt-annotation-scene.webp 306 KiB [emitted] [from: src/assets/github-star-prompt-annotation-scene.webp] [copied] [big]
+#27 182.5   asset assets/3rdparty/avc.wasm 124 KiB [emitted] [from: ../cvat-data/src/ts/3rdparty/avc.wasm] [copied]
+#27 182.5 assets by chunk 23.1 MiB (auxiliary name: plugin_0)
+#27 182.5   asset 9b38a8c18d5f4d131491.wasm 22.7 MiB [emitted] [immutable] [from: ../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm] [big] (auxiliary name: plugin_0) (auxiliary id hint: vendors)
+#27 182.5   asset 4d5159703420a89a644f.mjs 392 KiB [emitted] [immutable] [from: ../node_modules/onnxruntime-web/dist/ort.bundle.min.mjs] [minimized] [big] (auxiliary name: plugin_0) (auxiliary id hint: vendors) 1 related asset
+#27 182.5 asset index.html 1.19 KiB [emitted]
+#27 182.5 orphan modules 15.6 MiB [orphan] 4573 modules
+#27 182.5 runtime modules 14.1 KiB 33 modules
+#27 182.5 built modules 24 MiB (javascript) 23.1 MiB (asset) [built]
+#27 182.5   modules by path ../node_modules/ 15.9 MiB (javascript) 23.1 MiB (asset) 3620 modules
+#27 182.5   modules by path ./ 7.88 MiB 401 modules
+#27 182.5   modules by path ../cvat-core/src/ 173 KiB 15 modules
+#27 182.5   modules by path ../cvat-data/src/ts/ 53.1 KiB 2 modules
+#27 182.5   modules by path ../cvat-canvas/src/ 11.5 KiB 2 modules
+#27 182.5   modules by path jsdom/lib/jsdom/ 30 bytes
+#27 182.5     jsdom/lib/jsdom/living/generated/utils (ignored) 15 bytes [built] [code generated]
+#27 182.5     jsdom/lib/jsdom/utils (ignored) 15 bytes [built] [code generated]
+#27 182.5   jsdom (ignored) 15 bytes [built] [code generated]
+#27 182.5   data:image/svg+xml;base64,PHN2ZyB3aWR0aD0i.. 217 bytes [built] [code generated]
+#27 182.5 
+#27 182.5 WARNING in asset size limit: The following asset(s) exceed the recommended size limit (244 KiB).
+#27 182.5 This can impact web performance.
+#27 182.5 Assets: 
+#27 182.5   9b38a8c18d5f4d131491.wasm (22.7 MiB)
+#27 182.5   assets/github-star-prompt-annotation-scene.webp (306 KiB)
+#27 182.5   assets/ort.all.bundle.min.mjs (811 KiB)
+#27 182.5   assets/ort.all.min.mjs (764 KiB)
+#27 182.5   assets/ort.all.mjs (864 KiB)
+#27 182.5   assets/ort.bundle.min.mjs (392 KiB)
+#27 182.5   assets/ort.min.mjs (345 KiB)
+#27 182.5   assets/ort.mjs (351 KiB)
+#27 182.5   assets/ort.webgl.min.mjs (438 KiB)
+#27 182.5   assets/ort.webgl.mjs (491 KiB)
+#27 182.5   assets/opencv_4.8.0.js (9.45 MiB)
+#27 182.5   assets/decoder.onnx (8.34 MiB)
+#27 182.5   assets/ort-wasm-simd-threaded.asyncify.wasm (24.3 MiB)
+#27 182.5   assets/ort-wasm-simd-threaded.jsep.wasm (22.7 MiB)
+#27 182.5   assets/ort-wasm-simd-threaded.wasm (11.4 MiB)
+#27 182.5   assets/cvat-ui.42bfa2f8d3bdef4b70e9.min.js (9.51 MiB)
+#27 182.5   assets/plugin_0.2e5423d9c469ec62feca.min.js (397 KiB)
+#27 182.5   4d5159703420a89a644f.mjs (392 KiB)
+#27 182.5   assets/75.b018456531913cdfbcc1.min.js (392 KiB)
+#27 182.5 
+#27 182.5 WARNING in entrypoint size limit: The following entrypoint(s) combined asset size exceeds the recommended limit (244 KiB). This can impact web performance.
+#27 182.5 Entrypoints:
+#27 182.5   cvat-ui (9.51 MiB)
+#27 182.5       assets/cvat-ui.42bfa2f8d3bdef4b70e9.min.js
+#27 182.5   plugin_0 (397 KiB)
+#27 182.5       assets/plugin_0.2e5423d9c469ec62feca.min.js
+#27 182.5 
+#27 182.5 webpack 5.105.0 compiled with 2 warnings in 177129 ms
+#27 DONE 184.7s
+
+#29 [stage-1 3/4] COPY cvat-ui/robots.txt /usr/share/nginx/html/
+#29 CACHED
+
+#30 [stage-1 2/4] COPY cvat-ui/react_nginx.conf /etc/nginx/conf.d/default.conf
+#30 CACHED
+
+#31 [stage-1 4/4] COPY --from=cvat-ui /tmp/cvat-ui/dist /usr/share/nginx/html/
+#31 DONE 2.1s
+
+#32 exporting to image
+#32 exporting layers
+#32 exporting layers 6.7s done
+#32 exporting manifest sha256:3a33108313da24a08cc8a95b2f0bb0557b00e025b5140b57f6990eab9c10baaa 0.0s done
+#32 exporting config sha256:49c8cbf0dd9c3f5909326cbcb9d1237da58fb735707c645fb96941f0249acda0 0.0s done
+#32 exporting attestation manifest sha256:cdbf96909dcb92095613570f8ca37657d722aefdcd35e6c0c70f9b93acffcf99 0.0s done
+#32 exporting manifest list sha256:0c1fc913c5bccea989bd5c12f1b1d1fad5e047e0b883ab1efc8c10a12fbe2a07
+#32 exporting manifest list sha256:0c1fc913c5bccea989bd5c12f1b1d1fad5e047e0b883ab1efc8c10a12fbe2a07 0.0s done
+#32 naming to docker.io/cvat/ui:n101c done
+#32 unpacking to docker.io/cvat/ui:n101c
+#32 unpacking to docker.io/cvat/ui:n101c 0.8s done
+#32 DONE 7.7s
+cvat/ui:n101c
+#30 unpacking to docker.io/cvat/ui:n101c 0.8s done
+#30 DONE 7.9s
+exit=0

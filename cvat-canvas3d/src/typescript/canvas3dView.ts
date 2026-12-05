@@ -19,6 +19,19 @@ import {
 } from './cuboid';
 import { ObjectState, ObjectType } from '.';
 import { disposeScene } from './utils';
+import {
+    estimateCuboid, AutoCuboidResult, pickDetection, proposeFromDetection,
+    applyHeadingConvention, turnProposalManually,
+} from './autoCuboid';
+import { computePointColors, PointColorMode } from './pointColors';
+
+const AUTO_CUBOID_COLORS = {
+    idle: { fill: '#00ff00', outline: '#ffffff' },
+    high: { fill: '#00c853', outline: '#00e676' },
+    medium: { fill: '#ffab00', outline: '#ffd740' },
+    low: { fill: '#ff1744', outline: '#ff8a80' },
+    none: { fill: '#ff1744', outline: '#ff8a80' },
+};
 
 export interface Canvas3dView {
     html(): ViewsDOM;
@@ -130,6 +143,12 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         cuboid: CuboidModel;
     }>;
     private hoverNeedsUpdate: boolean;
+    // N1-01C auto cuboid: the perspective point cloud and the proposal waiting for confirmation
+    private perspectiveCloud: THREE.Points | null = null;
+    private autoCuboidProposal: AutoCuboidResult | null = null;
+    private autoCuboidStartedAt = 0;
+    private autoCuboidClickId = 0;
+    private appliedPointColorMode: PointColorMode = 'original';
 
     public focusObjectByClientId(clientID: number, animate: boolean = true): void {
         const cuboidModel = this.drawnObjects[clientID];
@@ -375,6 +394,9 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         });
 
         canvasPerspectiveView.addEventListener('mousedown', this.onPerspectiveDrag);
+        canvasPerspectiveView.addEventListener('click', this.onAutoCuboidClick);
+        // capture phase: a confirmed proposal must not also trigger global shortcuts bound to Enter
+        window.addEventListener('keydown', this.onAutoCuboidKeyDown, true);
         window.document.addEventListener('mouseup', () => {
             this.disablePerspectiveDragging();
             if (this.isPerspectiveBeingDragged && this.mode !== Mode.DRAG_CANVAS) {
@@ -503,6 +525,13 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
                 return;
             }
 
+            if (this.isAutoCuboidMode() && !this.autoCuboidProposal) {
+                // auto cuboid: nothing is created without a proposal (e.g. the click hit no point)
+                return;
+            }
+            const autoProposal = this.isAutoCuboidMode() ? this.autoCuboidProposal : null;
+            this.autoCuboidProposal = null;
+
             this.controller.drawData.enabled = false;
             this.mode = Mode.IDLE;
             const { x, y, z } = this.cube.perspective.position;
@@ -545,7 +574,8 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
                                     objectType: initState.objectType,
                                 } : {}),
                             },
-                            duration: 0,
+                            duration: autoProposal ? Date.now() - this.autoCuboidStartedAt : 0,
+                            ...(autoProposal ? { autoCuboid: this.summarizeAutoCuboid(autoProposal) } : {}),
                         },
                     }),
                 );
@@ -925,6 +955,204 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         controls.touches.two = CameraControls.ACTION.NONE;
         controls.touches.three = CameraControls.ACTION.NONE;
     }
+
+    // N1-01C: colors the points of the current frame by height / distance (the geometry is shared by the
+    // perspective and the top / side / front views); 'original' restores the colors of the PCD file
+    private applyPointColorMode(geometry: THREE.BufferGeometry | undefined): void {
+        const mode = this.model.data.configuration.pointColorMode ?? 'original';
+        this.appliedPointColorMode = mode;
+        if (!geometry) return;
+        const position = geometry.getAttribute('position');
+        const color = geometry.getAttribute('color');
+        if (!position || !color) return;
+        const { userData } = geometry;
+        if (!userData.n101cOriginalColors) {
+            userData.n101cOriginalColors = Float32Array.from(color.array as ArrayLike<number>);
+        }
+        const colors = mode === 'original' ?
+            userData.n101cOriginalColors as Float32Array :
+            computePointColors(position.array as ArrayLike<number>, mode);
+        (color.array as Float32Array).set(colors);
+        color.needsUpdate = true;
+    }
+
+    private isAutoCuboidMode(): boolean {
+        const { drawData } = this.model.data;
+        return this.mode === Mode.DRAW && !!drawData.autoCuboid && typeof drawData.redraw !== 'number' &&
+            !drawData.initialState;
+    }
+
+    private resetAutoCuboidTemplate(): void {
+        this.autoCuboidProposal = null;
+        const config = this.model.data.drawData.autoCuboid;
+        if (!config || !this.cube) return;
+        const { length, width, height } = config.dimensions;
+        this.cube.setScale(length, width, height);
+        this.cube.setRotation(0, 0, 0);
+        this.cube.setColor(AUTO_CUBOID_COLORS.idle.fill);
+        this.cube.setOutlineColor(AUTO_CUBOID_COLORS.idle.outline);
+    }
+
+    // index of the clicked point of the perspective point cloud, or null if nothing was hit
+    private pickCloudPointIndex(event: MouseEvent): number | null {
+        const { camera, renderer } = this.views.perspective;
+        if (!this.perspectiveCloud || !camera) return null;
+        const rect = renderer.domElement.getBoundingClientRect();
+        const mouse = new THREE.Vector2(
+            ((event.clientX - rect.left) / rect.width) * 2 - 1,
+            -((event.clientY - rect.top) / rect.height) * 2 + 1,
+        );
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(mouse, camera);
+        for (const threshold of [0.3, 1.0]) {
+            raycaster.params.Points = { threshold };
+            const hits = raycaster.intersectObject(this.perspectiveCloud, false)
+                .filter((hit) => Number.isInteger(hit.index));
+            if (hits.length) {
+                // among the hits close to the front-most one, the point closest to the ray
+                const depthLimit = hits[0].distance + 1.0;
+                const best = hits
+                    .filter((hit) => hit.distance <= depthLimit)
+                    .reduce((acc, hit) => (
+                        (hit.distanceToRay ?? Infinity) < (acc.distanceToRay ?? Infinity) ? hit : acc
+                    ));
+                return best.index;
+            }
+        }
+        return null;
+    }
+
+    private summarizeAutoCuboid(result: AutoCuboidResult): Record<string, unknown> {
+        return {
+            labelName: this.model.data.drawData.autoCuboid?.labelName,
+            status: result.status,
+            confidence: result.confidence,
+            warnings: [...result.warnings],
+            clusterSize: result.clusterSize,
+            yaw: result.yaw,
+            yawDefined: result.yawDefined,
+            center: result.center,
+            dimensions: { ...result.dimensions },
+            seed: result.seed,
+            groundZ: result.groundZ,
+            source: result.source ?? 'geometric',
+            detector: result.detector ?? null,
+            heading: this.model.data.drawData.autoCuboid?.heading ?? null,
+            manualQuarterTurns: result.manualQuarterTurns ?? 0,
+            elapsedMs: result.diagnostics.elapsedMs,
+        };
+    }
+
+    private onAutoCuboidClick = (event: MouseEvent): void => {
+        if (!this.isAutoCuboidMode() || event.detail !== 1 || event.ctrlKey || event.button !== 0) return;
+        const config = this.model.data.drawData.autoCuboid;
+        const seedIndex = this.pickCloudPointIndex(event);
+        const positions = this.perspectiveCloud?.geometry?.getAttribute('position')?.array ?? new Float32Array();
+        const params = { ...(config.params || {}) };
+        const geometric = (): AutoCuboidResult => ({
+            ...estimateCuboid(positions, seedIndex ?? -1, config.dimensions, params), source: 'geometric',
+        });
+        // every new proposal follows the heading convention of the class (front axis, directed / axis / fixed)
+        const present = (result: AutoCuboidResult): void => {
+            this.showAutoCuboidResult(applyHeadingConvention(result, config.heading));
+        };
+
+        if (!config.detector || seedIndex === null) {
+            present(geometric());
+            return;
+        }
+
+        // detector: boxes of this frame (requested once per frame), the click selects one of them
+        const clickId = ++this.autoCuboidClickId;
+        const frame = this.model.data.imageID;
+        const seed: [number, number, number] = [
+            positions[seedIndex * 3], positions[seedIndex * 3 + 1], positions[seedIndex * 3 + 2],
+        ];
+        this.dispatchEvent(new CustomEvent('canvas.autocuboid', {
+            bubbles: false, cancelable: true, detail: { status: 'detecting', labelName: config.labelName },
+        }));
+        config.detector.getDetections(frame).then((detections) => {
+            const det = pickDetection(detections, seed[0], seed[1], config.labelName, config.detector?.options);
+            return det ? proposeFromDetection(det, seed, config.labelName, config.detector?.options) : null;
+        }).catch((error: unknown) => {
+            console.warn('N1-01C auto cuboid: detector failed', error);
+            return undefined;
+        }).then((proposal) => {
+            // a newer click, another frame or another mode in the meantime: drop this answer
+            if (clickId !== this.autoCuboidClickId || frame !== this.model.data.imageID || !this.isAutoCuboidMode()) {
+                return;
+            }
+            if (proposal) {
+                present(proposal);
+            } else {
+                const fallback = geometric();
+                fallback.warnings.push(proposal === null ? 'detector_no_box' : 'detector_unavailable');
+                present(fallback);
+            }
+        });
+    };
+
+    private showAutoCuboidResult(result: AutoCuboidResult): void {
+        if (result.points) {
+            const [x, y, z, rx, ry, rz, sx, sy, sz] = result.points;
+            this.cube.setPosition(x, y, z);
+            this.cube.setRotation(rx, ry, rz);
+            this.cube.setScale(sx, sy, sz);
+            const colors = AUTO_CUBOID_COLORS[result.confidence];
+            this.cube.setColor(colors.fill);
+            this.cube.setOutlineColor(colors.outline);
+            this.autoCuboidProposal = result;
+        } else {
+            // nothing to propose: keep (or return to) the template following the cursor
+            this.resetAutoCuboidTemplate();
+        }
+
+        this.dispatchEvent(new CustomEvent('canvas.autocuboid', {
+            bubbles: false,
+            cancelable: true,
+            detail: this.summarizeAutoCuboid(result),
+        }));
+    }
+
+    // Enter confirms the proposal and keeps the auto cuboid mode for the next object;
+    // Y turns the proposal by 180° (front/back swapped), Shift+Y by 90° (length/width swapped)
+    private onAutoCuboidKeyDown = (event: KeyboardEvent): void => {
+        const isEnter = event.code === 'Enter' || event.code === 'NumpadEnter';
+        const isTurn = event.code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey;
+        if (!isEnter && !isTurn) return;
+        if (!this.views.perspective.renderer.domElement.isConnected) return;
+        if (!this.isAutoCuboidMode() || !this.autoCuboidProposal) return;
+        const target = event.target as HTMLElement | null;
+        if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        if (isTurn) {
+            if (!event.repeat) {
+                this.showAutoCuboidResult(turnProposalManually(this.autoCuboidProposal, event.shiftKey ? 1 : 2));
+            }
+            return;
+        }
+        const proposal = this.autoCuboidProposal;
+        this.dispatchEvent(
+            new CustomEvent('canvas.drawn', {
+                bubbles: false,
+                cancelable: true,
+                detail: {
+                    state: {
+                        shapeType: 'cuboid',
+                        frame: this.model.data.imageID,
+                        points: [...proposal.points],
+                    },
+                    continue: true,
+                    duration: Date.now() - this.autoCuboidStartedAt,
+                    autoCuboid: this.summarizeAutoCuboid(proposal),
+                },
+            }),
+        );
+        this.autoCuboidStartedAt = Date.now();
+        this.resetAutoCuboidTemplate();
+    };
 
     private onPerspectiveDrag = (): void => {
         if (![Mode.DRAG_CANVAS, Mode.IDLE].includes(this.mode)) return;
@@ -1359,6 +1587,11 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
             domElement.removeAttribute('data-frame-number');
             this.statesToBeGrouped = [];
             this.clearScene();
+            this.perspectiveCloud = null;
+            if (this.isAutoCuboidMode()) {
+                // a proposal belongs to the previous frame
+                this.resetAutoCuboidTemplate();
+            }
 
             const onPCDLoadSuccess = (points: any): void => {
                 try {
@@ -1523,6 +1756,10 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
                 // in case of changing control points size, need to update all helper points size
                 this.updateHelperPointsSize(view);
             });
+
+            if ((config.pointColorMode ?? 'original') !== this.appliedPointColorMode) {
+                this.applyPointColorMode(this.perspectiveCloud?.geometry);
+            }
         } else if (reason === UpdateReasons.SHAPE_ACTIVATED) {
             this.deactivateObject();
             this.activateObject();
@@ -1550,6 +1787,10 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
             } else {
                 this.cube = new CuboidModel('line', '#ffffff');
                 this.cube.setOrientationVisibility(this.model.data.configuration.orientationVisibility);
+                if (data.autoCuboid) {
+                    this.autoCuboidStartedAt = Date.now();
+                    this.resetAutoCuboidTemplate();
+                }
             }
 
             this.cube.setName('drawTemplate');
@@ -1590,6 +1831,7 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
                 if (template) {
                     scene.remove(template);
                 }
+                this.autoCuboidProposal = null;
             }
 
             if (this.mode === Mode.MERGE) {
@@ -1795,6 +2037,7 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
             };
         };
 
+        this.applyPointColorMode(points.geometry);
         // eslint-disable-next-line no-param-reassign
         points.material.size = 0.05;
         points.material.color.set(new THREE.Color(0xffffff));
@@ -1815,6 +2058,7 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         this.sceneBBox = new THREE.Box3().setFromObject(points);
         const perspectiveCloud = points.clone();
         this.views.perspective.scene.add(perspectiveCloud);
+        this.perspectiveCloud = perspectiveCloud;
 
         const origin = new THREE.Vector3(0, 0, 0);
         const isOriginInScene = this.sceneBBox.containsPoint(origin);
@@ -1962,7 +2206,8 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         if (this.mode === Mode.DRAW) {
             const [intersection] = viewType.rayCaster.renderer
                 .intersectObjects(this.views.perspective.scene.children, false);
-            if (intersection) {
+            // auto cuboid: a proposal stays where it was estimated until it is confirmed or replaced
+            if (intersection && !this.autoCuboidProposal) {
                 const object = this.views.perspective.scene.getObjectByName('drawTemplate');
                 const { x, y, z } = intersection.point;
                 object.position.set(x, y, z);

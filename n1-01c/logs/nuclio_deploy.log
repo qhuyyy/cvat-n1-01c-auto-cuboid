@@ -1,0 +1,13 @@
+26.12.05 04:06:47.642 [34m(I)[0m [37m                    nuctl[0m Deploying function {"name": "n101c-centerpoint"}
+26.12.05 04:06:47.642 [34m(I)[0m [37m                    nuctl[0m Building {"builderKind": "docker", "versionInfo": "Label: 1.16.3, Git commit: 284d2b667ff0963cf7366d0ba4a2a6df47c132cd, OS: linux, Arch: amd64, Go version: go1.26.3", "name": "n101c-centerpoint"}
+26.12.05 04:06:48.105 [34m(I)[0m [37m                    nuctl[0m Staging files and preparing base images
+26.12.05 04:06:48.411 [33m(W)[0m [37m                    nuctl[0m Using user provided base image, runtime interpreter version is provided by the base image {"baseImage": "n101c/detector:0.1"}
+26.12.05 04:06:48.411 [33m(W)[0m [37m                    nuctl[0m Python 3.10 runtime is still supported but will be deprecated soon. Migrate your code to Python 3.11 (`python:3.11`) or higher
+26.12.05 04:06:48.411 [34m(I)[0m [37m                    nuctl[0m Building processor image {"registryURL": "", "taggedImageName": "cvat.n101c.centerpoint:latest-gpu", "baseImage": "n101c/detector:0.1"}
+26.12.05 04:06:53.395 [34m(I)[0m [37m           nuctl.platform[0m Building docker image {"image": "cvat.n101c.centerpoint:latest-gpu"}
+26.12.05 04:07:06.677 [34m(I)[0m [37m           nuctl.platform[0m Pushing docker image into registry {"image": "cvat.n101c.centerpoint:latest-gpu", "registry": ""}
+26.12.05 04:07:06.677 [34m(I)[0m [37m           nuctl.platform[0m Docker image was successfully built and pushed into docker registry {"image": "cvat.n101c.centerpoint:latest-gpu"}
+26.12.05 04:07:06.677 [34m(I)[0m [37m                    nuctl[0m Build complete {"image": "cvat.n101c.centerpoint:latest-gpu"}
+26.12.05 04:07:06.687 [34m(I)[0m [37m                    nuctl[0m Cleaning up before deployment {"functionName": "n101c-centerpoint"}
+26.12.05 04:07:09.628 [34m(I)[0m [37m           nuctl.platform[0m Waiting for function to be ready {"timeout": 120}
+26.12.05 04:07:11.392 [34m(I)[0m [37m                    nuctl[0m Function deploy complete {"functionName": "n101c-centerpoint", "httpPort": 62100, "internalInvocationURLs": ["172.18.0.23:8080"], "externalInvocationURLs": ["0.0.0.0:62100"]}

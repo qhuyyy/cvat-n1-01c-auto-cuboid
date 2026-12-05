@@ -16,6 +16,7 @@ import { ShapeType, Label, DimensionType } from 'cvat-core-wrapper';
 import { clamp } from 'utils/math';
 import LabelSelector from 'components/label-selector/label-selector';
 import CVATTooltip from 'components/common/cvat-tooltip';
+import AutoCuboidSettings from './auto-cuboid-settings';
 
 interface Props {
     shapeType: ShapeType;
@@ -34,6 +35,7 @@ interface Props {
     onChangeSimplifyPoly?(value: boolean): void;
     onDrawTrack(): void;
     onDrawShape(): void;
+    onDrawAutoCuboid?(): void;
     jobInstance: any;
 }
 
@@ -55,6 +57,7 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
         onChangeRectDrawingMethod,
         onChangeCuboidDrawingMethod,
         onChangeSimplifyPoly,
+        onDrawAutoCuboid,
         jobInstance,
     } = props;
 
@@ -214,6 +217,12 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
                     )}
                 </Col>
             </Row>
+            {!is2D && shapeType === ShapeType.CUBOID && onDrawAutoCuboid && (
+                <AutoCuboidSettings
+                    labelName={labels.find((label: Label) => label.id === selectedLabelID)?.name ?? null}
+                    onDrawAuto={onDrawAutoCuboid}
+                />
+            )}
         </div>
     );
 }
