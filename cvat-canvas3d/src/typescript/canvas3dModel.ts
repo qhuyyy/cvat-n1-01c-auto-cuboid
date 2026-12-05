@@ -6,6 +6,11 @@
 import { ObjectState } from '.';
 import { MasterImpl } from './master';
 import consts from './consts';
+import {
+    AutoCuboidDimensions, AutoCuboidParams, AutoCuboidDetection, AutoCuboidDetectionOptions,
+    AutoCuboidHeadingConvention,
+} from './autoCuboid';
+import { PointColorMode, POINT_COLOR_MODES } from './pointColors';
 
 export interface Size {
     width: number;
@@ -35,11 +40,26 @@ export interface Image {
     imageData: Blob;
 }
 
+// N1-01C: "click on an object -> cuboid with the class standard size"
+export interface AutoCuboidDrawData {
+    dimensions: AutoCuboidDimensions;
+    labelName?: string;
+    params?: Partial<AutoCuboidParams>;
+    // optional 3D detector (click-to-select): boxes of a frame, requested once per frame by the UI
+    detector?: {
+        getDetections(frame: number): Promise<AutoCuboidDetection[]>;
+        options?: Partial<AutoCuboidDetectionOptions>;
+    };
+    // which local axis is the front and whether a heading is needed (applied to every new proposal)
+    heading?: Partial<AutoCuboidHeadingConvention>;
+}
+
 export interface DrawData {
     enabled: boolean;
     initialState?: any;
     redraw?: number;
     shapeType?: string;
+    autoCuboid?: AutoCuboidDrawData;
 }
 
 export enum FrameZoom {
@@ -81,6 +101,8 @@ export interface Configuration {
     controlPointsSize: number;
     focusedObjectPadding: number;
     orientationVisibility: OrientationVisibility;
+    // N1-01C: point colors by height / distance (display only)
+    pointColorMode?: PointColorMode;
 }
 
 export enum UpdateReasons {
@@ -205,6 +227,7 @@ export class Canvas3dModelImpl extends MasterImpl implements Canvas3dModel {
                     y: false,
                     z: false,
                 },
+                pointColorMode: 'original',
             },
             isFrameUpdating: false,
             nextSetupRequest: null,
@@ -429,6 +452,10 @@ export class Canvas3dModelImpl extends MasterImpl implements Canvas3dModel {
             current.x = !!(configuration.orientationVisibility?.x ?? current.x);
             current.y = !!(configuration.orientationVisibility?.y ?? current.y);
             current.z = !!(configuration.orientationVisibility?.z ?? current.z);
+        }
+
+        if (POINT_COLOR_MODES.includes(configuration.pointColorMode as PointColorMode)) {
+            this.data.configuration.pointColorMode = configuration.pointColorMode;
         }
 
         if (typeof configuration.focusedObjectPadding === 'number') {

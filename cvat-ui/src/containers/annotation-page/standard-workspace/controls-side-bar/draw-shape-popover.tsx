@@ -18,6 +18,7 @@ import {
     Label, ObjectType, ShapeType, LabelType,
 } from 'cvat-core-wrapper';
 import openCVWrapper from 'utils/opencv-wrapper/opencv-wrapper';
+import { startAutoCuboid } from 'utils/auto-cuboid-start';
 
 interface OwnProps {
     shapeType: ShapeType;
@@ -200,6 +201,21 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
         }
     }
 
+    // N1-01C: draw a cuboid from one click on the object, sized by the class prior
+    private onDrawAutoCuboid = (): void => {
+        const {
+            canvasInstance, shapeType, onDrawStart, labels, jobInstance,
+        } = this.props;
+        const { selectedLabelID } = this.state;
+        const selectedLabel = labels.find((label) => label.id === selectedLabelID);
+        if (!selectedLabel || !(canvasInstance instanceof Canvas3d)) {
+            return;
+        }
+
+        startAutoCuboid(canvasInstance, selectedLabel.name, jobInstance);
+        onDrawStart(shapeType, selectedLabel.id, ObjectType.SHAPE);
+    };
+
     private onChangeRectDrawingMethod = (event: RadioChangeEvent): void => {
         this.setState({
             rectDrawingMethod: event.target.value,
@@ -269,6 +285,7 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
                 onChangeSimplifyPoly={this.onChangeSimplifyPoly}
                 onDrawTrack={this.onDrawTrack}
                 onDrawShape={this.onDrawShape}
+                onDrawAutoCuboid={shapeType === ShapeType.CUBOID ? this.onDrawAutoCuboid : undefined}
             />
         );
     }

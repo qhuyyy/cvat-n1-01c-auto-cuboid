@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons';
 import Button from 'antd/lib/button';
 import Spin from 'antd/lib/spin';
+import message from 'antd/lib/message';
 
 import {
     activateObject,
@@ -34,8 +35,9 @@ import {
 import getHiddenZLayers from 'utils/get-hidden-z-layers';
 import { shallowEqual } from 'utils/redux';
 import {
-    OrientationVisibility, CameraAction, Canvas3d, ViewsDOM,
+    OrientationVisibility, CameraAction, Canvas3d, ViewsDOM, CanvasMode,
 } from 'cvat-canvas3d-wrapper';
+import { getDetectorSettings, getFrameDetections } from 'utils/auto-cuboid-detector';
 
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { EventScope } from 'cvat-logger';
@@ -47,6 +49,8 @@ import { ShortcutScope } from 'utils/enums';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { scrollAndExpandState } from 'utils/objects-sidebar';
+import { getPointColorMode } from 'utils/point-color-settings';
+import { findLabelForClass } from 'utils/auto-cuboid-priors';
 
 const cvat = getCore();
 
@@ -658,6 +662,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
     };
 
     const onCanvasCancel = (): void => {
+        message.destroy('cvat-auto-cuboid-status');
         onResetCanvas();
     };
 
@@ -666,21 +671,89 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             updateActiveControl(ActiveControl.CURSOR);
         }
 
-        const { state, duration } = event.detail;
+        const { state, duration, autoCuboid } = event.detail;
+        if (autoCuboid) {
+            // N1-01C: the proposal was accepted, its "Enter to accept" status is outdated
+            message.destroy('cvat-auto-cuboid-status');
+        }
         const isDrawnFromScratch = !state.label;
         if (isDrawnFromScratch) {
-            jobInstance.logger.log(EventScope.drawObject, { count: 1, duration });
+            jobInstance.logger.log(EventScope.drawObject, {
+                count: 1,
+                duration,
+                ...(autoCuboid ? { autoCuboid: autoCuboid.confidence } : {}),
+            });
         } else {
             jobInstance.logger.log(EventScope.pasteObject, { count: 1, duration });
         }
 
         state.objectType = state.objectType || activeObjectType;
-        state.label = state.label || jobInstance.labels.filter((label: any) => label.id === activeLabelID)[0];
+        // N1-01C: an accepted detector box of another class gets the label of that class (if the job has it);
+        // the selected label stays for the next objects
+        const detectorLabel = autoCuboid?.source === 'detector' && autoCuboid.warnings?.includes('detector_other_class') ?
+            findLabelForClass(jobInstance.labels, autoCuboid.detector?.label ?? '') : null;
+        state.label = state.label || detectorLabel ||
+            jobInstance.labels.filter((label: any) => label.id === activeLabelID)[0];
         state.occluded = state.occluded || false;
         state.frame = frame;
         state.zOrder = 0;
         const objectState = new cvat.classes.ObjectState(state);
         onCreateAnnotations([objectState]);
+    };
+
+    // N1-01C: status of the auto cuboid estimation
+    const onCanvasAutoCuboid = (event: CustomEvent): void => {
+        const detail = event.detail || {};
+        const key = 'cvat-auto-cuboid-status';
+        const warnings: string[] = detail.warnings || [];
+        const notes: string[] = [];
+        if (warnings.includes('heading_ambiguous')) notes.push('front/back (±180°) not determined');
+        if (warnings.includes('yaw_undefined_symmetric')) notes.push('yaw undefined for this class');
+        if (warnings.includes('yaw_undefined_few_points') || warnings.includes('few_points')) {
+            notes.push('too few points: class size at the click, yaw not estimated');
+        }
+        if (warnings.includes('yaw_low_agreement')) notes.push('yaw is unreliable');
+        if (warnings.includes('possible_merge')) notes.push('points may belong to several objects');
+        if (warnings.includes('merged_fragments')) notes.push('object assembled from fragments');
+        if (warnings.includes('single_face')) notes.push('only one side visible');
+        if (warnings.includes('partial_view')) notes.push('object partly hidden, check its position');
+        if (warnings.includes('no_ground')) notes.push('ground not found');
+        if (warnings.includes('larger_than_prior')) notes.push('object larger than the class size');
+        if (warnings.includes('detector_other_class')) {
+            const matched = findLabelForClass(jobInstance.labels, detail.detector?.label ?? '');
+            notes.push(matched ?
+                `detector class: ${detail.detector?.label}, label will be "${matched.name}"` :
+                `detector class: ${detail.detector?.label}, no such label: keeps "${detail.labelName}"`);
+        }
+        if (warnings.includes('detector_no_box')) notes.push('no detector box here, geometric estimate');
+        if (warnings.includes('detector_unavailable')) notes.push('detector unavailable, geometric estimate');
+        if (detail.heading?.mode === 'axis') notes.push('heading: axis only');
+        if (detail.heading?.mode === 'fixed') notes.push('heading: none, yaw 0');
+        if (detail.manualQuarterTurns) notes.push(`turned ${detail.manualQuarterTurns * 90}° by hand`);
+        const yawDeg = typeof detail.yaw === 'number' ? ((detail.yaw * 180) / Math.PI).toFixed(1) : '?';
+        const head = detail.source === 'detector' ?
+            `${detail.labelName ?? 'Object'}: detector box (score ${detail.detector.score.toFixed(2)}), yaw ${yawDeg}°` :
+            `${detail.labelName ?? 'Object'}: ${detail.clusterSize} pts, yaw ${yawDeg}°`;
+        const tail = notes.length ? ` (${notes.join('; ')})` : '';
+
+        if (detail.status === 'detecting') {
+            message.loading({ key, content: 'Auto cuboid: running the 3D detector on this frame...', duration: 0 });
+        } else if (detail.status === 'no_point') {
+            message.error({ key, content: 'Auto cuboid: no point at the click position, click on the object points' });
+        } else if (detail.status === 'ground_click') {
+            message.warning({ key, content: 'Auto cuboid: the click is on the ground, click on the object' });
+        } else if (detail.confidence === 'low') {
+            message.warning({
+                key,
+                content: `Low confidence. ${head}${tail}. Check and adjust before accepting (Enter). Y: turn 180°`,
+            });
+        } else {
+            message.success({
+                key,
+                content: `${detail.confidence === 'high' ? 'High' : 'Medium'} confidence. ${head}${tail}. ` +
+                    'Y: turn 180°, Enter: accept',
+            });
+        }
     };
 
     const onCanvasClick = (e: MouseEvent): void => {
@@ -774,6 +847,14 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
         canvasInstance.activate(activatedStateID);
     }, [activatedStateID]);
 
+    // N1-01C: while drawing with the 3D detector, detect the new frame in advance (one request per frame)
+    useEffect(() => {
+        const detector = getDetectorSettings();
+        if (detector.enabled && jobInstance && canvasInstance.mode() === CanvasMode.DRAW) {
+            getFrameDetections(jobInstance, frame, detector.functionId).catch(() => {});
+        }
+    }, [frame]);
+
     useEffect(() => {
         let listener: EventListener | null = null;
         if (resetZoom) {
@@ -838,6 +919,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             outlinedBorders: outlined ? outlineColor : false,
             controlPointsSize,
             focusedObjectPadding,
+            pointColorMode: getPointColorMode(),
         });
     }, [
         opacity, outlined, outlineColor,
@@ -859,6 +941,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
         canvasInstanceDOM.perspective.addEventListener('canvas.merged', onCanvasObjectsMerged as EventListener);
         canvasInstanceDOM.perspective.addEventListener('canvas.splitted', onCanvasTrackSplitted as EventListener);
         canvasInstanceDOM.perspective.addEventListener('canvas.doubleclicked', onCanvasDoubleClicked as EventListener);
+        canvasInstanceDOM.perspective.addEventListener('canvas.autocuboid', onCanvasAutoCuboid as EventListener);
 
         return () => {
             canvasInstanceDOM.perspective.removeEventListener('canvas.drawn', onCanvasShapeDrawn);
@@ -871,6 +954,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             canvasInstanceDOM.perspective.removeEventListener('canvas.merged', onCanvasObjectsMerged as EventListener);
             canvasInstanceDOM.perspective.removeEventListener('canvas.splitted', onCanvasTrackSplitted as EventListener);
             canvasInstanceDOM.perspective.removeEventListener('canvas.doubleclicked', onCanvasDoubleClicked as EventListener);
+            canvasInstanceDOM.perspective.removeEventListener('canvas.autocuboid', onCanvasAutoCuboid as EventListener);
         };
     }, [frameData, annotations, hiddenZLayers, activeLabelID, contextMenuVisibility, activeObjectType]);
 

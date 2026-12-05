@@ -1,0 +1,278 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.ui
+#1 DONE 0.2s
+
+#1 [internal] load build definition from Dockerfile.ui
+#1 transferring dockerfile:
+#1 transferring dockerfile: 1.25kB 0.2s done
+#1 DONE 0.8s
+
+#2 [internal] load metadata for docker.io/library/node:lts-slim
+#2 ...
+
+#3 [auth] library/node:pull token for registry-1.docker.io
+#3 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:lts-slim
+#2 DONE 6.6s
+
+#4 [internal] load .dockerignore
+#4 transferring context:
+#4 transferring context: 232B 0.0s done
+#4 DONE 0.2s
+
+#5 [internal] load build context
+#5 DONE 0.0s
+
+#6 [cvat-ui  1/18] FROM docker.io/library/node:lts-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+#6 resolve docker.io/library/node:lts-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 0.1s done
+#6 DONE 0.2s
+
+#5 [internal] load build context
+#5 transferring context: 24.32MB 4.5s
+#5 transferring context: 26.83MB 5.8s done
+#5 DONE 6.0s
+
+#6 [cvat-ui  1/18] FROM docker.io/library/node:lts-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+#6 sha256:a09c8d128be6c84ebc2b6c36ff70b00dea548a447cf039f9b777a805444dd2a1 447B / 447B 0.6s done
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 0B / 56.92MB 4.9s
+#6 sha256:2cb86a4eb5284ec72da809ad977e4d13686f0966363c99464bf9139cc327d11b 3.31kB / 3.31kB 1.5s done
+#6 extracting sha256:2cb86a4eb5284ec72da809ad977e4d13686f0966363c99464bf9139cc327d11b 1.4s done
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 0B / 56.92MB 10.0s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 1.05MB / 56.92MB 15.1s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 1.05MB / 56.92MB 20.2s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 1.05MB / 56.92MB 25.3s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 2.10MB / 56.92MB 30.4s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 4.19MB / 56.92MB 35.5s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 7.34MB / 56.92MB 39.7s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 10.49MB / 56.92MB 42.1s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 12.58MB / 56.92MB 47.2s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 12.58MB / 56.92MB 52.3s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 13.63MB / 56.92MB 57.4s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 14.68MB / 56.92MB 62.5s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 15.73MB / 56.92MB 67.6s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 16.78MB / 56.92MB 72.7s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 17.83MB / 56.92MB 77.8s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 18.87MB / 56.92MB 82.9s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 18.87MB / 56.92MB 88.0s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 18.87MB / 56.92MB 93.1s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 19.92MB / 56.92MB 98.2s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 19.92MB / 56.92MB 103.3s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 19.92MB / 56.92MB 108.4s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 19.92MB / 56.92MB 113.5s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 19.92MB / 56.92MB 118.6s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 19.92MB / 56.92MB 123.7s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 19.92MB / 56.92MB 128.8s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 19.92MB / 56.92MB 133.9s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 20.97MB / 56.92MB 139.0s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 20.97MB / 56.92MB 144.1s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 20.97MB / 56.92MB 149.2s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 20.97MB / 56.92MB 154.3s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 20.97MB / 56.92MB 159.4s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 20.97MB / 56.92MB 164.5s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 20.97MB / 56.92MB 169.6s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 20.97MB / 56.92MB 174.7s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 20.97MB / 56.92MB 179.8s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 20.97MB / 56.92MB 184.9s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 22.02MB / 56.92MB 190.0s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 22.02MB / 56.92MB 195.1s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 22.02MB / 56.92MB 200.2s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 22.02MB / 56.92MB 205.3s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 22.02MB / 56.92MB 210.4s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 23.07MB / 56.92MB 215.5s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 23.07MB / 56.92MB 220.6s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 24.12MB / 56.92MB 225.7s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 24.12MB / 56.92MB 230.8s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 25.17MB / 56.92MB 235.9s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 25.17MB / 56.92MB 241.0s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 25.17MB / 56.92MB 246.1s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 26.21MB / 56.92MB 251.2s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 26.21MB / 56.92MB 256.3s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 26.21MB / 56.92MB 261.4s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 27.26MB / 56.92MB 266.5s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 27.26MB / 56.92MB 271.6s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 27.26MB / 56.92MB 276.7s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 28.31MB / 56.92MB 281.8s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 29.36MB / 56.92MB 286.9s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 29.36MB / 56.92MB 292.0s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 30.41MB / 56.92MB 297.1s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 30.41MB / 56.92MB 302.2s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 31.46MB / 56.92MB 307.3s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 32.51MB / 56.92MB 312.4s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 33.55MB / 56.92MB 317.5s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 34.60MB / 56.92MB 322.6s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 35.65MB / 56.92MB 327.7s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 36.70MB / 56.92MB 332.8s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 39.85MB / 56.92MB 334.5s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 42.99MB / 56.92MB 336.6s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 46.14MB / 56.92MB 338.1s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 49.28MB / 56.92MB 339.3s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 52.43MB / 56.92MB 340.3s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 55.57MB / 56.92MB 341.4s
+#6 sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 56.92MB / 56.92MB 341.9s done
+#6 extracting sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577
+#6 extracting sha256:79c0f528fa703486624b632f3e0029a5cc32ac4af417a77eda368d42b9284577 3.0s done
+#6 DONE 346.0s
+
+#6 [cvat-ui  1/18] FROM docker.io/library/node:lts-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+#6 extracting sha256:a09c8d128be6c84ebc2b6c36ff70b00dea548a447cf039f9b777a805444dd2a1 0.1s done
+#6 DONE 346.1s
+
+#7 [cvat-ui  2/18] RUN npm install -g corepack
+#7 10.57 
+#7 10.57 added 1 package in 3s
+#7 10.58 npm notice
+#7 10.58 npm notice New major version of npm available! 11.21.3 -> 12.2.3
+#7 10.58 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#7 10.58 npm notice To update run: npm install -g npm@12.2.3
+#7 10.58 npm notice
+#7 DONE 12.4s
+
+#8 [cvat-ui  3/18] COPY .yarnrc.yml /tmp/
+#8 DONE 0.5s
+
+#9 [cvat-ui  4/18] COPY package.json /tmp/
+#9 DONE 0.1s
+
+#10 [cvat-ui  5/18] COPY yarn.lock /tmp/
+#10 DONE 0.3s
+
+#11 [cvat-ui  6/18] COPY cvat-core/package.json /tmp/cvat-core/
+#11 DONE 0.2s
+
+#12 [cvat-ui  7/18] COPY cvat-canvas/package.json /tmp/cvat-canvas/
+#12 DONE 0.2s
+
+#13 [cvat-ui  8/18] COPY cvat-canvas3d/package.json /tmp/cvat-canvas3d/
+#13 DONE 0.1s
+
+#14 [cvat-ui  9/18] COPY cvat-ui/package.json /tmp/cvat-ui/
+#14 DONE 0.1s
+
+#15 [cvat-ui 10/18] COPY cvat-data/package.json /tmp/cvat-data/
+#15 DONE 0.1s
+
+#16 [cvat-ui 11/18] WORKDIR /tmp/
+#16 DONE 0.1s
+
+#17 [cvat-ui 12/18] RUN DISABLE_HUSKY=1 yarn install --immutable
+#17 1.212 ! Corepack is about to download https://repo.yarnpkg.com/4.9.2/packages/yarnpkg-cli/bin/yarn.js
+#17 4.658 ➤ YN0000: · Yarn 4.9.2
+#17 4.669 ➤ YN0000: ┌ Resolution step
+#17 5.123 ➤ YN0000: └ Completed in 0s 454ms
+#17 5.125 ➤ YN0000: ┌ Post-resolution validation
+#17 5.125 ➤ YN0060: │ @typescript-eslint/eslint-plugin is listed by your project with version 8.59.3 (p3bc66), which doesn't satisfy what eslint-config-airbnb-typescript requests (^5.13.0 || ^6.0.0).
+#17 5.125 ➤ YN0060: │ @typescript-eslint/parser is listed by your project with version 8.59.3 (p8b775), which doesn't satisfy what eslint-config-airbnb-typescript and other dependencies request (but they have non-overlapping ranges!).
+#17 5.125 ➤ YN0060: │ eslint is listed by your project with version 10.3.0 (p8e7d1), which doesn't satisfy what @babel/eslint-parser and other dependencies request (but they have non-overlapping ranges!).
+#17 5.125 ➤ YN0060: │ eslint-plugin-react-hooks is listed by your project with version 5.2.0 (p2dd5f), which doesn't satisfy what eslint-config-airbnb requests (^4.3.0).
+#17 5.126 ➤ YN0060: │ react is listed by your project with version 18.2.0 (p8b4c2), which doesn't satisfy what react-sortable-hoc and other dependencies request (but they have non-overlapping ranges!).
+#17 5.126 ➤ YN0060: │ react-dom is listed by your project with version 18.2.0 (p0be04), which doesn't satisfy what react-sortable-hoc and other dependencies request (^17.0.1).
+#17 5.126 ➤ YN0002: │ cvat-core@workspace:cvat-core doesn't provide @babel/core (p8bf24), requested by @babel/preset-typescript and other dependencies.
+#17 5.127 ➤ YN0002: │ cvat-ui@workspace:cvat-ui doesn't provide webpack (p877f1), requested by dotenv-webpack.
+#17 5.127 ➤ YN0086: │ Some peer dependencies are incorrectly met by your project; run yarn explain peer-requirements <hash> for details, where <hash> is the six-letter p-prefixed code.
+#17 5.127 ➤ YN0086: │ Some peer dependencies are incorrectly met by dependencies; run yarn explain peer-requirements for details.
+#17 5.193 ➤ YN0000: └ Completed
+#17 5.193 ➤ YN0000: ┌ Fetch step
+#17 330.4 ➤ YN0013: │ 1936 packages were added to the project (+ 568.82 MiB).
+#17 330.4 ➤ YN0000: └ Completed in 5m 26s
+#17 330.4 ➤ YN0000: ┌ Link step
+#17 446.9 ➤ YN0007: │ canvas@npm:2.11.2 must be built because it never has been before or the last one failed
+#17 446.9 ➤ YN0007: │ protobufjs@npm:7.6.5 must be built because it never has been before or the last one failed
+#17 446.9 ➤ YN0007: │ core-js@npm:2.6.12 must be built because it never has been before or the last one failed
+#17 449.1 ➤ YN0009: │ canvas@npm:2.11.2 couldn't be built successfully (exit code 1, logs can be found here: /tmp/xfs-72fd3d77/build.log)
+#17 449.1 ➤ YN0000: └ Completed in 1m 59s
+#17 449.3 ➤ YN0000: · Done with warnings in 7m 25s
+#17 DONE 450.3s
+
+#18 [cvat-ui 13/18] COPY cvat-data/ /tmp/cvat-data/
+#18 DONE 1.9s
+
+#19 [cvat-ui 14/18] COPY cvat-core/ /tmp/cvat-core/
+#19 DONE 0.2s
+
+#20 [cvat-ui 15/18] COPY cvat-canvas3d/ /tmp/cvat-canvas3d/
+#20 DONE 0.1s
+
+#21 [cvat-ui 16/18] COPY cvat-canvas/ /tmp/cvat-canvas/
+#21 DONE 0.1s
+
+#22 [cvat-ui 17/18] COPY cvat-ui/ /tmp/cvat-ui/
+#22 DONE 0.7s
+
+#23 [cvat-ui 18/18] RUN CLIENT_PLUGINS="${CLIENT_PLUGINS}" SOURCE_MAPS_ENABLED="false" yarn run build:cvat-ui
+#23 4.335 Source maps:  disabled
+#23 4.335 Plugins:
+#23 4.335 - /tmp/cvat-ui/plugins/sam/src/ts/index.tsx
+#23 329.3 assets by path assets/ 92.3 MiB
+#23 329.3   assets by path assets/*.mjs 4.88 MiB 18 assets
+#23 329.3   assets by path assets/*.js 19.9 MiB 10 assets
+#23 329.3   assets by path assets/*.wasm 58.4 MiB 3 assets
+#23 329.3   assets by path assets/*.png 393 KiB
+#23 329.3     asset assets/point_cloud_preview.png 241 KiB [emitted] [from: src/assets/point_cloud_preview.png] [copied]
+#23 329.3     + 2 assets
+#23 329.3   asset assets/decoder.onnx 8.34 MiB [emitted] [from: plugins/sam/assets/decoder.onnx] [copied] [big]
+#23 329.3   asset assets/github-star-prompt-annotation-scene.webp 306 KiB [emitted] [from: src/assets/github-star-prompt-annotation-scene.webp] [copied] [big]
+#23 329.3   asset assets/3rdparty/avc.wasm 124 KiB [emitted] [from: ../cvat-data/src/ts/3rdparty/avc.wasm] [copied]
+#23 329.3 assets by chunk 23.1 MiB (auxiliary name: plugin_0)
+#23 329.3   asset 9b38a8c18d5f4d131491.wasm 22.7 MiB [emitted] [immutable] [from: ../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm] [big] (auxiliary name: plugin_0) (auxiliary id hint: vendors)
+#23 329.3   asset 4d5159703420a89a644f.mjs 392 KiB [emitted] [immutable] [from: ../node_modules/onnxruntime-web/dist/ort.bundle.min.mjs] [minimized] [big] (auxiliary name: plugin_0) (auxiliary id hint: vendors) 1 related asset
+#23 329.3 asset index.html 1.19 KiB [emitted]
+#23 329.3 orphan modules 15.6 MiB [orphan] 4573 modules
+#23 329.3 runtime modules 14.1 KiB 33 modules
+#23 329.3 built modules 24 MiB (javascript) 23.1 MiB (asset) [built]
+#23 329.3   modules by path ../node_modules/ 15.9 MiB (javascript) 23.1 MiB (asset) 3620 modules
+#23 329.3   modules by path ./ 7.88 MiB 401 modules
+#23 329.3   modules by path ../cvat-core/src/ 173 KiB 15 modules
+#23 329.3   modules by path ../cvat-data/src/ts/ 53.1 KiB 2 modules
+#23 329.3   modules by path ../cvat-canvas/src/ 11.5 KiB 2 modules
+#23 329.3   modules by path jsdom/lib/jsdom/ 30 bytes
+#23 329.3     jsdom/lib/jsdom/living/generated/utils (ignored) 15 bytes [built] [code generated]
+#23 329.3     jsdom/lib/jsdom/utils (ignored) 15 bytes [built] [code generated]
+#23 329.3   jsdom (ignored) 15 bytes [built] [code generated]
+#23 329.3   data:image/svg+xml;base64,PHN2ZyB3aWR0aD0i.. 217 bytes [built] [code generated]
+#23 329.3 
+#23 329.3 WARNING in asset size limit: The following asset(s) exceed the recommended size limit (244 KiB).
+#23 329.3 This can impact web performance.
+#23 329.3 Assets: 
+#23 329.3   9b38a8c18d5f4d131491.wasm (22.7 MiB)
+#23 329.3   assets/github-star-prompt-annotation-scene.webp (306 KiB)
+#23 329.3   assets/opencv_4.8.0.js (9.45 MiB)
+#23 329.3   assets/ort.all.bundle.min.mjs (811 KiB)
+#23 329.3   assets/ort.all.min.mjs (764 KiB)
+#23 329.3   assets/ort.all.mjs (864 KiB)
+#23 329.3   assets/ort.bundle.min.mjs (392 KiB)
+#23 329.3   assets/ort.min.mjs (345 KiB)
+#23 329.3   assets/ort.mjs (351 KiB)
+#23 329.3   assets/ort.webgl.min.mjs (438 KiB)
+#23 329.3   assets/ort.webgl.mjs (491 KiB)
+#23 329.3   assets/decoder.onnx (8.34 MiB)
+#23 329.3   assets/ort-wasm-simd-threaded.asyncify.wasm (24.3 MiB)
+#23 329.3   assets/ort-wasm-simd-threaded.jsep.wasm (22.7 MiB)
+#23 329.3   assets/ort-wasm-simd-threaded.wasm (11.4 MiB)
+#23 329.3   assets/cvat-ui.4cac42460d6ecea1079c.min.js (9.51 MiB)
+#23 329.3   assets/plugin_0.2e5423d9c469ec62feca.min.js (397 KiB)
+#23 329.3   4d5159703420a89a644f.mjs (392 KiB)
+#23 329.3   assets/75.b018456531913cdfbcc1.min.js (392 KiB)
+#23 329.3 
+#23 329.3 WARNING in entrypoint size limit: The following entrypoint(s) combined asset size exceeds the recommended limit (244 KiB). This can impact web performance.
+#23 329.3 Entrypoints:
+#23 329.3   cvat-ui (9.51 MiB)
+#23 329.3       assets/cvat-ui.4cac42460d6ecea1079c.min.js
+#23 329.3   plugin_0 (397 KiB)
+#23 329.3       assets/plugin_0.2e5423d9c469ec62feca.min.js
+#23 329.3 
+#23 329.3 webpack 5.105.0 compiled with 2 warnings in 323257 ms
+#23 DONE 330.2s
+
+#24 exporting to image
+#24 exporting layers
+#24 exporting layers 121.4s done
+#24 exporting manifest sha256:5c203dfd1b7e0671cfb71a6dcc6ff9d52c1b8a8519b1ce3eb88fa7b0f511889e 0.0s done
+#24 exporting config sha256:482578bfa15ea7c20f2b2cd75d9788af37832616a8f7269b3fcdeda4429b8764 0.1s done
+#24 exporting attestation manifest sha256:883363e68879b39840b953d062616c6ccebc28026c20629c88e58ba3d329d380
+#24 exporting attestation manifest sha256:883363e68879b39840b953d062616c6ccebc28026c20629c88e58ba3d329d380 0.1s done
+#24 exporting manifest list sha256:b2fb83054764f58afeeb3bffd4b5a8ea2145d63e6f045be5032d070c83a1d77c 0.0s done
+#24 naming to docker.io/n101c/ui-builder:latest
+#24 naming to docker.io/n101c/ui-builder:latest done
+#24 unpacking to docker.io/n101c/ui-builder:latest

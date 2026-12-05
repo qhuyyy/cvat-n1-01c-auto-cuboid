@@ -32,6 +32,7 @@ import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import GlobalHotKeys, { KeyMap } from 'utils/mousetrap-react';
 import { ShortcutScope } from 'utils/enums';
 import { subKeyMap } from 'utils/component-subkeymap';
+import PointColorSetting from 'components/annotation-page/point-color-setting';
 
 const componentShortcuts = {
     SWITCH_COLOR_BY_APPEARANCE: {
@@ -259,6 +260,7 @@ function AppearanceBlock(props: Props): JSX.Element {
                                 </Checkbox>
                             </div>
                         )}
+                        {is3D && <PointColorSetting />}
                         {is2D && (
                             <Checkbox
                                 className='cvat-appearance-bitmap-checkbox'
