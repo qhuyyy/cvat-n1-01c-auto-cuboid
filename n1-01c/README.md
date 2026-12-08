@@ -84,6 +84,7 @@ python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out
 - Mỗi scene lấy 10 frame; PCD ghép 10 sweep và giữ intensity (detector cần dữ liệu này); kèm ảnh 6 camera làm related images.
 - Khi tạo task, đặt **Segment size = 10** để mỗi job là một scene.
 - Scene thuộc tập *mini_val* (scene-0103, scene-0916) là scene detector chưa thấy khi train, nên dùng chúng để đánh giá.
+- Task cho phiên đo người dùng: `--study` (4 frame cố định, Segment size = 1). Xem [STUDY.md](STUDY.md).
 
 ---
 
@@ -206,17 +207,19 @@ UI ghi các thao tác sau vào log sự kiện của CVAT (ClickHouse). Chỉ gh
 
 Yêu cầu: container `cvat_vector` phải đang chạy. Trình duyệt gửi log theo đợt khoảng 2 phút một lần, và gửi khi Save. Vì vậy cần **Save rồi chờ khoảng 2 phút** trước khi đóng tab.
 
-Kiểm tra (smoke test) sau khi làm thử các thao tác trên một job:
+Quy trình đầy đủ cho thành viên (cài đặt, tạo task, smoke test, phiên đo, gửi gói): [STUDY.md](STUDY.md). Với task tạo bằng `make_nuscenes_task.py --study`, script tự biết job nào là bộ S1/S2/S3 và cách gán của từng người:
 
 ```powershell
-node n1-01c/tools/study_export.mjs --check --jobs <job_id> --minutes 60
+node n1-01c/tools/study_export.mjs --plan --member TV1 --task <task_id>
 ```
-
-Xuất kết quả của một người. Script chỉ đọc ClickHouse và DB, không ghi gì vào CVAT. Phương thức là một trong `manual | geometric | detector | practice`.
-
 ```powershell
-node n1-01c/tools/study_export.mjs --member TV1 --jobs 101:S1:manual,102:S2:geometric,103:S3:detector --sheet sheet.csv
+node n1-01c/tools/study_export.mjs --check --task <task_id> --minutes 60
 ```
+```powershell
+node n1-01c/tools/study_export.mjs --member TV1 --task <task_id> --sheet sheet.csv
+```
+
+`--plan` in thứ tự các job và cách gán; `--check` là smoke test; lệnh cuối xuất kết quả. Script chỉ đọc ClickHouse và DB, không ghi gì vào CVAT. Với job khác, thay `--task` bằng `--jobs 101:S1:manual,102:S2:geometric,...` (phương thức: `manual | geometric | detector | practice`).
 
 Kết quả nằm trong `n1-01c-study-export/<member>_<ngày>.zip` (trên Linux là `.tar.gz`), gồm:
 - `events.csv`: đã bỏ tên, email và địa chỉ người dùng;
@@ -243,6 +246,7 @@ Sau đó build lại image UI (mục 2).
 | Đường dẫn | Nội dung |
 |---|---|
 | `N1-01C_FINAL_REPORT.md`, `N1-01C_TECHNICAL_PROPOSAL.md` | Báo cáo, đề xuất kỹ thuật |
+| `STUDY.md`, `study/sheet_template.csv` | Hướng dẫn phiên đo người dùng, mẫu sheet ghi giờ |
 | `tests/test_auto_cuboid.mjs` | Test thuật toán |
 | `tools/` | Chuyển đổi nuScenes, tạo task, mô phỏng LiDAR, đánh giá offline |
 | `detector/` | Dockerfile và nuclio function của CenterPoint |

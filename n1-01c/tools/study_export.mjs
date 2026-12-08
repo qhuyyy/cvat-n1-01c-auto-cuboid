@@ -10,11 +10,14 @@
 //
 // Nothing is written to CVAT: the database and ClickHouse are only queried (docker exec).
 //
-// Usage:
-//   node n1-01c/tools/study_export.mjs --check --jobs 92 [--minutes 60]
+// Usage (study task made by make_nuscenes_task.py --study; <task> = its id in CVAT):
+//   node n1-01c/tools/study_export.mjs --plan --member TV2 --task 5
+//       prints the jobs of the member in working order, with the method to use in each
+//   node n1-01c/tools/study_export.mjs --check --task 5 [--minutes 60]
 //       smoke test: are all the required event types present for these jobs in the last N minutes?
-//   node n1-01c/tools/study_export.mjs --member TV1 --jobs 101:S1:manual,102:S2:geometric,103:S3:detector
-//       [--sheet my_sheet.csv] [--out n1-01c-study-export]
+//   node n1-01c/tools/study_export.mjs --member TV2 --task 5 [--sheet my_sheet.csv] [--out n1-01c-study-export]
+//       export; the set (S1-S3) and the method of every job come from the study design below
+// Any other jobs: --jobs 101:S1:manual,102:S2:geometric,103:S3:detector instead of --task
 //   methods: manual | geometric | detector | practice
 //   options: --db-container cvat_db --ch-container cvat_clickhouse --cvat-url http://localhost:8080
 
@@ -33,6 +36,21 @@ const DB = args['db-container'] || 'cvat_db';
 const CH = args['ch-container'] || 'cvat_clickhouse';
 const CVAT_URL = args['cvat-url'] || 'http://localhost:8080';
 const METHODS = ['manual', 'geometric', 'detector', 'practice'];
+
+// Study design (plan, section 3.4). The study task holds one frame per set (make_nuscenes_task.py --study).
+const STUDY_SETS = { 'scene-0103': 'S1', 'scene-0655': 'S2', 'scene-0916': 'S3', 'scene-0757': 'practice' };
+const STUDY_METHODS = { // member -> set -> method, and the order of the sets
+    TV1: { S1: 'manual', S2: 'geometric', S3: 'detector', order: ['S1', 'S2', 'S3'] },
+    TV2: { S1: 'geometric', S2: 'detector', S3: 'manual', order: ['S1', 'S2', 'S3'] },
+    TV3: { S1: 'detector', S2: 'manual', S3: 'geometric', order: ['S1', 'S2', 'S3'] },
+    TV4: { S1: 'manual', S2: 'detector', S3: 'geometric', order: ['S3', 'S2', 'S1'] },
+};
+const METHOD_HOWTO = {
+    practice: 'practice: try Draw cuboid, Auto, Auto + detector freely (not counted)',
+    manual: 'Draw cuboid (normal), Auto NOT used',
+    geometric: 'Auto (click), "Use 3D detector" OFF',
+    detector: 'Auto (click), "Use 3D detector" ON',
+};
 
 function fail(message) {
     console.error(`ERROR: ${message}`);
@@ -59,6 +77,32 @@ function parseJobs(value) {
         if (!/^\d+$/.test(job)) fail(`bad job id "${job}"`);
         if (method && !METHODS.includes(method)) fail(`bad method "${method}" (${METHODS.join(' | ')})`);
         return { job: Number(job), set: set || null, method: method || null };
+    });
+}
+
+// jobs of a task, with the scene of each (from the point cloud file name of its first frame)
+function taskJobs(task) {
+    if (!/^\d+$/.test(String(task))) fail(`bad task id "${task}"`);
+    const rows = psql(
+        'select j.id, (select i.path from engine_image i where i.data_id = t.data_id and i.frame = s.start_frame) ' +
+        'from engine_job j join engine_segment s on s.id = j.segment_id join engine_task t on t.id = s.task_id ' +
+        `where s.task_id = ${task} and j.type = 'annotation' order by s.start_frame;`,
+    ).split('\n').filter(Boolean).map((line) => {
+        const [job, file] = line.split('|');
+        return { job: Number(job), scene: (file || '').match(/scene-\d+/)?.[0] ?? null };
+    });
+    if (!rows.length) fail(`task ${task} has no jobs in this CVAT`);
+    return rows;
+}
+
+// --task: set and method of every job from the study design
+function studyJobs(task, member) {
+    const design = member ? STUDY_METHODS[member] : null;
+    if (member && !design) fail(`--member must be one of ${Object.keys(STUDY_METHODS).join(', ')} with --task`);
+    return taskJobs(task).map(({ job, scene }) => {
+        const set = STUDY_SETS[scene] ?? null;
+        if (!set) fail(`job ${job} (${scene}) is not a study scene: was the task made with make_nuscenes_task.py --study?`);
+        return { job, scene, set, method: set === 'practice' ? 'practice' : (design ? design[set] : null) };
     });
 }
 
@@ -137,8 +181,24 @@ function containerStatus(names) {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const git = (gitArgs) => (run('git', ['-C', repoRoot, ...gitArgs], { allowFail: true }) || '').trim() || null;
 
-const jobs = parseJobs(args.jobs);
+const useTask = args.task && args.task !== 'true';
+const jobs = useTask ? studyJobs(args.task, args.member && args.member !== 'true' ? args.member : null) :
+    parseJobs(args.jobs);
 const jobIds = jobs.map((j) => j.job);
+
+// ------------------------------------------------------------------ plan mode (what to do in which job)
+if (args.plan) {
+    if (!useTask || !STUDY_METHODS[args.member]) fail('--plan needs --member TV1..TV4 and --task <id>');
+    const order = ['practice', ...STUDY_METHODS[args.member].order];
+    console.log(`${args.member}, task ${args.task}: do the jobs in this order, Save after each frame`);
+    order.forEach((set, i) => {
+        const j = jobs.find((x) => x.set === set);
+        if (!j) fail(`no job for ${set} in task ${args.task}`);
+        console.log(`  ${i}. job ${String(j.job).padEnd(5)} ${set.padEnd(8)} ${j.scene}  ${CVAT_URL}/tasks/${args.task}/jobs/${j.job}`);
+        console.log(`       ${METHOD_HOWTO[j.method]}`);
+    });
+    process.exit(0);
+}
 
 // ------------------------------------------------------------------ check mode (smoke test)
 if (args.check) {

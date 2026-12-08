@@ -16,7 +16,16 @@ detectors are trained) and --intensity keeps the intensity; both write the PCD f
 Frame names start with the scene index, so with segment_size = frames-per-scene every job is one scene.
 No annotations are included: the task starts empty.
 
+--only scene-0103:6,... keeps only these frames (index in the per-scene grid); the names stay those of the full
+task, so a frame can be matched with the same frame of the full task and of nuscenes_prepare.py.
+
+--study builds the user-study task (plan, section 3.4): 10 sweeps + intensity, 6 cameras, one frame per set,
+chosen so that each set has 15-17 cars with >= 5 LiDAR points within 30 m (nuScenes GT, daytime scenes):
+  S1 scene-0103 frame 6, S2 scene-0655 frame 8, S3 scene-0916 frame 3, practice scene-0757 frame 6.
+Create the CVAT task with Segment size = 1 (one job per frame).
+
 Usage:
+  python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out ../data/n101c_study --study
   python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out ../data/nuscenes_task --per-scene 10
   python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out ../data/nuscenes_task_s10 \
       --per-scene 10 --sweeps 10 --intensity --zip-name n101c_nuscenes_mini_s10_task.zip
@@ -31,6 +40,9 @@ import zipfile
 from collections import defaultdict
 
 import numpy as np
+
+# user study frames: scene -> index in the grid of 10 frames per scene (see --study)
+STUDY_FRAMES = "scene-0103:6,scene-0655:8,scene-0757:6,scene-0916:3"
 
 CAMERAS_ALL = ["CAM_FRONT_LEFT", "CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_LEFT", "CAM_BACK", "CAM_BACK_RIGHT"]
 
@@ -99,7 +111,19 @@ def main():
     ap.add_argument("--zip-name", default="n101c_nuscenes_mini_task.zip")
     ap.add_argument("--cameras", choices=["front", "all"], default="front",
                     help="related images: CAM_FRONT only, or the 6 cameras")
+    ap.add_argument("--only", default="", help="keep only these frames: scene-0103:6,scene-0655:8,...")
+    ap.add_argument("--study", action="store_true",
+                    help="user-study task: --per-scene 10 --sweeps 10 --intensity --cameras all --only <study frames>")
     args = ap.parse_args()
+    if args.study:
+        args.per_scene, args.sweeps, args.intensity, args.cameras = 10, 10, True, "all"
+        args.only = STUDY_FRAMES
+        if args.zip_name == "n101c_nuscenes_mini_task.zip":
+            args.zip_name = "n101c_study_task.zip"
+    only = defaultdict(set)
+    for item in filter(None, args.only.split(",")):
+        scene_name, index = item.split(":")
+        only[scene_name].add(int(index))
 
     scenes = sorted(load(args.root, args.version, "scene"), key=lambda s: s["name"])
     samples = load(args.root, args.version, "sample")
@@ -128,6 +152,8 @@ def main():
             items = sorted(by_scene[scene["token"]], key=lambda s: s["timestamp"])
             picks = np.linspace(0, len(items) - 1, num=min(args.per_scene, len(items))).round().astype(int)
             for fi, k in enumerate(picks):
+                if only and fi not in only.get(scene["name"], ()):
+                    continue
                 sample = items[k]
                 files = key_data[sample["token"]]
                 name = f"{si:02d}_{scene['name']}_{fi:02d}"
@@ -143,7 +169,10 @@ def main():
                               "sample_token": sample["token"], "points": int(pts.shape[0])})
     with open(os.path.join(args.out, "index.json"), "w", encoding="utf-8") as f:
         json.dump(index, f, indent=1)
-    print(f"{len(index)} frames from {len(scenes)} scenes -> {zip_path} ({os.path.getsize(zip_path) / 1e6:.1f} MB)")
+    if only and len(index) != sum(len(v) for v in only.values()):
+        raise SystemExit(f"--only: {len(index)} frames found, expected {sum(len(v) for v in only.values())}")
+    print(f"{len(index)} frames from {len({i['scene'] for i in index})} scenes -> {zip_path} "
+          f"({os.path.getsize(zip_path) / 1e6:.1f} MB)")
 
 
 if __name__ == "__main__":
