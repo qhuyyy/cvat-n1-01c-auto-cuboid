@@ -1,0 +1,236 @@
+# N1-01C: hướng dẫn phiên đo người dùng (cho thành viên)
+
+Mỗi thành viên tự chạy CVAT trên máy mình, gán nhãn 3 frame bằng 3 cách khác nhau, rồi gửi một file zip về cho trưởng nhóm. Log thao tác được CVAT ghi tự động. Bạn chỉ cần làm đúng các bước dưới đây.
+
+| Phần | Thời gian (ước lượng) | Khi nào |
+|---|---|---|
+| A. Cài đặt | 2–4 giờ (phần lớn là chờ build và tải) | N1–N2 |
+| B. Smoke test, gửi kết quả kiểm tra | 15 phút | trước 21h N2 |
+| C. Phiên đo | khoảng 2 giờ | N3 |
+| D. Xuất và gửi gói | 5 phút | ngay sau phiên đo |
+
+Gặp lỗi ở bước nào thì dừng ở bước đó và báo trưởng nhóm, kèm ảnh chụp hoặc output của lệnh.
+
+---
+
+## A. Cài đặt
+
+### A1. Yêu cầu máy
+
+- Windows 10/11 có WSL2 (hoặc Linux). Các lệnh dưới đây viết cho PowerShell; lệnh `nuctl` chạy trong WSL (Ubuntu).
+- GPU NVIDIA, driver mới, Docker Desktop thấy được GPU. Kiểm tra: `docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi` phải in ra tên GPU.
+- Docker Desktop: Settings → Resources → cấp ít nhất 8 GB RAM; Settings → Resources → WSL integration → bật cho Ubuntu.
+- Ổ đĩa: xem mục A7 (khoảng 40 GB trống là đủ an toàn).
+- Git, Node.js ≥ 23.6, Python 3 + `numpy` (`pip install numpy`).
+
+### A2. Lấy code đúng phiên bản
+
+```powershell
+git clone https://github.com/qhuyyy/cvat-n1-01c-auto-cuboid.git
+cd cvat-n1-01c-auto-cuboid
+git checkout n101c-study-v1.1
+```
+
+Mọi người phải dùng đúng tag này. Không sửa file nào trong repo: script xuất sẽ ghi lại commit, và gói từ code đã sửa (`-dirty`) sẽ không được dùng.
+
+Kiểm tra thuật toán (không cần CVAT):
+
+```powershell
+node n1-01c/tests/test_auto_cuboid.mjs
+```
+
+Phải ra `ALL PASS`. Lệnh này ghi đè 2 file trong `n1-01c/results/`; chạy xong thì trả lại bằng `git checkout n1-01c/results`.
+
+### A3. Build và chạy CVAT
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.dev.yml build cvat_server cvat_ui
+```
+
+```powershell
+docker compose -f docker-compose.yml -f components/serverless/docker-compose.serverless.yml up -d
+```
+
+Tạo tài khoản admin (chỉ lần đầu, tự đặt mật khẩu):
+
+```powershell
+docker exec -it cvat_server bash -ic "python3 ~/manage.py createsuperuser"
+```
+
+Mở http://localhost:8080 và đăng nhập.
+
+### A4. Cài detector CenterPoint
+
+1. Build image nền (lâu, khoảng 15 GB):
+
+   ```powershell
+   docker build -t n101c/detector:0.1 n1-01c/detector
+   ```
+
+2. Tải checkpoint (36 MB) về một thư mục deploy riêng, ví dụ `C:\n101c-deploy`, và **đổi tên thành `centerpoint_voxel01_nus.pth`**:
+   `https://download.openmmlab.com/mmdetection3d/v1.0.0_models/centerpoint/centerpoint_01voxel_second_secfpn_circlenms_4x8_cyclic_20e_nus/centerpoint_01voxel_second_secfpn_circlenms_4x8_cyclic_20e_nus_20220810_030004-9061688e.pth`
+
+3. Kiểm tra checkpoint:
+
+   ```powershell
+   (Get-FileHash C:\n101c-deploy\centerpoint_voxel01_nus.pth -Algorithm SHA256).Hash
+   ```
+
+   Phải đúng: `9061688E5F81ADAE87D28241143E2D33075F68908134264F0DE8C901ACF911D8` (36 021 649 byte).
+
+4. Chép thêm 2 file `n1-01c/detector/nuclio/main.py` và `n1-01c/detector/nuclio/function-gpu.yaml` vào `C:\n101c-deploy`.
+
+5. Cài `nuctl` 1.16.3 trong WSL (Ubuntu), chỉ lần đầu:
+
+   ```bash
+   wget https://github.com/nuclio/nuclio/releases/download/1.16.3/nuctl-1.16.3-linux-amd64
+   chmod +x nuctl-1.16.3-linux-amd64 && sudo mv nuctl-1.16.3-linux-amd64 /usr/local/bin/nuctl
+   ```
+
+6. Deploy, trong WSL:
+
+   ```bash
+   cd /mnt/c/n101c-deploy
+   nuctl deploy --project-name cvat --path . --file ./function-gpu.yaml --platform local \
+     --env CVAT_FUNCTIONS_REDIS_HOST=cvat_redis_ondisk --env CVAT_FUNCTIONS_REDIS_PORT=6666 \
+     --platform-config '{"attributes": {"network": "cvat_cvat"}}'
+   ```
+
+7. Kiểm tra: trang **Models** của CVAT có *N1-01C CenterPoint 3D (nuScenes)*.
+
+### A5. Dữ liệu nuScenes mini
+
+Đăng ký tài khoản và đồng ý điều khoản tại nuscenes.org (mỗi người tự làm), tải **v1.0-mini** và giải nén, ví dụ vào `D:\Datasets\nuscenes-mini` (thư mục này chứa `samples`, `sweeps`, `v1.0-mini`).
+
+### A6. Tạo task đo
+
+1. Tạo file zip của task (4 frame cố định, khoảng 25 MB):
+
+   ```powershell
+   python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out ../n101c_study --study
+   ```
+
+   Lệnh phải in `4 frames from 4 scenes -> ...n101c_study_task.zip`.
+
+2. Trong CVAT: **Tasks → + → Create a new task**.
+   - Name: `N1-01C study`.
+   - Labels: thêm đúng **một** label tên `car`, kiểu **Cuboid**.
+   - Select files → My computer → chọn `n101c_study_task.zip`.
+   - **Advanced configuration → Segment size = 1** (mỗi job là 1 frame). Không đổi gì khác.
+   - **Submit & Open**. Ghi lại **ID của task** (số trên URL, `/tasks/<ID>`).
+
+3. Xem phân công của bạn (thay `TV2` bằng mã của bạn, `5` bằng ID task):
+
+   ```powershell
+   node n1-01c/tools/study_export.mjs --plan --member TV2 --task 5
+   ```
+
+   Lệnh in ra 4 job theo thứ tự phải làm, kèm cách gán của từng job. Job số 0 là job tập.
+
+### A7. Dung lượng cần có
+
+Đo trên máy trưởng nhóm (Windows, Docker Desktop):
+
+| Thành phần | Dung lượng |
+|---|---|
+| Image CVAT: server 2,4 GB, ClickHouse 1,2 GB, Grafana, Postgres, nuclio dashboard, traefik, UI … | khoảng 5,8 GB |
+| Image detector: nền `n101c/detector:0.1` và function dùng chung lớp | khoảng 15,3 GB |
+| nuScenes v1.0-mini (giải nén) | 5,0 GB |
+| Task đo (zip) | 25 MB |
+| Build cache của Docker khi build UI và server | chưa đo; dọn bằng `docker builder prune` sau khi build xong |
+
+Tổng khoảng 26 GB, chưa tính build cache. Nên còn trống ít nhất 40 GB trước khi bắt đầu.
+
+---
+
+## B. Smoke test (bắt buộc, khoảng 15 phút)
+
+Làm trên **job tập** (job số 0 trong `--plan`). Không đụng vào 3 job đo.
+
+1. Mở job tập. Rê chuột vào biểu tượng hình khối ở thanh trái (**Draw a cuboid**), chọn label `car`.
+2. Bật **Use 3D detector**, bấm **Auto (click)**, click vào một xe: phải ra hộp. Lần gọi đầu mất 10–25 s.
+3. Làm đủ các thao tác sau:
+   - click Auto vào một xe;
+   - bấm **Y** (xoay 180°);
+   - bấm **Esc** (huỷ);
+   - click Auto lại rồi bấm **Enter** (chấp nhận);
+   - trong view **Top**: kéo hộp đi chỗ khác;
+   - kéo một cạnh để đổi kích thước;
+   - xoay hộp (núm xoay trong Top view).
+4. Bấm **Save**, chờ 2 phút.
+5. Chạy:
+
+   ```powershell
+   node n1-01c/tools/study_export.mjs --check --task 5 --minutes 60
+   ```
+
+   Phải ra `SMOKE TEST PASSED`. Nếu báo `MISSING`, làm lại đúng thao tác bị thiếu, Save, chờ 2 phút, chạy lại.
+6. Gửi cho trưởng nhóm: ảnh chụp output của lệnh trên. Hộp đã vẽ trong job tập để nguyên, không ảnh hưởng.
+
+---
+
+## C. Phiên đo (khoảng 2 giờ, làm liền một buổi)
+
+Chuẩn bị:
+- Mở OBS Studio, quay toàn màn hình trong suốt phiên.
+- Mở file `n1-01c/study/sheet_template.csv`, lưu thành bản của bạn (ví dụ `D:\TV2_sheet.csv`) để ghi giờ.
+- Tắt các ứng dụng nặng. Không khởi động lại máy hay Docker giữa phiên.
+- Gọi detector một lần trong job tập để làm nóng.
+
+Làm các job theo **đúng thứ tự** `--plan` in ra:
+
+1. **Job tập (15 phút):** thử cả 3 cách. Không tính vào kết quả.
+2. **3 job đo**, mỗi job dùng đúng cách được giao:
+
+   | Cách | Làm thế nào |
+   |---|---|
+   | `manual` | Chỉ dùng **Draw cuboid** thường. Không bấm Auto. |
+   | `geometric` | Dùng **Auto (click)**, tắt **Use 3D detector**. Được chỉnh tay hộp sau khi đặt, được vẽ tay nếu Auto không ra được. |
+   | `detector` | Dùng **Auto (click)**, bật **Use 3D detector**. Được chỉnh tay và vẽ tay như trên. |
+
+   Nghỉ 5 phút giữa 2 job.
+
+Quy tắc gán (giống nhau cho mọi job):
+- Chỉ gán **xe con (car)** nằm trong **bán kính 30 m** quanh xe thu. Bật **Appearance → Point color → Distance from sensor** để dễ thấy khoảng cách.
+- Hộp ôm sát các điểm của xe, **đầu hộp (trục +X, màu đỏ) chỉ về đầu xe**. Dùng ảnh camera bên phải để xem đầu xe.
+- Gán đến khi bạn thấy job đã xong, giống như làm thật. Không cố chạy nhanh hơn bình thường.
+- Không xem đáp án (GT) hay kết quả của người khác.
+- Xong job thì bấm **Save**, rồi mới mở job tiếp theo.
+
+Ghi vào sheet cho từng job: giờ bắt đầu, giờ kết thúc (giờ trên đồng hồ máy), và mọi sự cố (detector lỗi, CVAT treo, bị gián đoạn …).
+
+Kết thúc: bấm **Save** ở job cuối, **chờ 2 phút** rồi mới đóng tab.
+
+---
+
+## D. Xuất và gửi gói
+
+```powershell
+node n1-01c/tools/study_export.mjs --member TV2 --task 5 --sheet D:\TV2_sheet.csv
+```
+
+- Lệnh in số event và số cuboid đã lưu của từng job, rồi ghi file `n1-01c-study-export\TV2_<ngày>.zip`.
+- Nếu thấy dòng `WARNING: the working tree has local changes`: báo trưởng nhóm trước khi gửi.
+- Gói chỉ chứa log thao tác và các cuboid trên nuScenes mini, không chứa tên, email hay dữ liệu gốc.
+
+Gửi file zip và video OBS lên thư mục Drive của nhóm (chỉ 5 người có quyền). Không gửi qua kênh công khai.
+
+---
+
+## E. Sự cố thường gặp
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Mở localhost:8080 ra `404 page not found` sau khi khởi động lại Docker | `docker start traefik nuclio cvat_vector`, chờ 30 giây rồi tải lại trang |
+| `--check` báo 0 event | `cvat_vector` đang dừng: `docker start cvat_vector`, làm lại thao tác, Save, chờ 2 phút |
+| Bật detector nhưng báo lỗi, hộp vẫn ra theo hình học | `docker ps` xem `nuclio-nuclio-n101c-centerpoint` có Up không; nếu không, `docker start nuclio nuclio-nuclio-n101c-centerpoint` |
+| Lần gọi detector đầu tiên rất lâu | Bình thường (nạp model), các lần sau khoảng 1–3 s |
+| Build UI báo hết bộ nhớ | Tăng RAM cho Docker Desktop rồi build lại |
+
+---
+
+## Ghi chú cho người phân tích
+
+- Bộ frame: S1 = `scene-0103` frame 6, S2 = `scene-0655` frame 8, S3 = `scene-0916` frame 3, tập = `scene-0757` frame 6 (chỉ số trong lưới 10 frame/scene của `make_nuscenes_task.py`). Mỗi bộ có 15–17 xe có ≥ 5 điểm LiDAR trong 30 m (16, 16 và 20 xe nếu tính cả xe có 1–4 điểm), theo GT nuScenes.
+- `scene-0103` và `scene-0916` thuộc *mini_val*: detector chưa thấy khi train. `scene-0655` thuộc *mini_train*, detector đã thấy khi train, nên kết quả của cách `detector` trên S2 có thể tốt hơn thực tế. Cần ghi rõ điều này khi báo cáo.
+- Phân công cách gán theo người nằm trong `STUDY_METHODS` của `n1-01c/tools/study_export.mjs` (giống bảng mục 3.4 của kế hoạch).
