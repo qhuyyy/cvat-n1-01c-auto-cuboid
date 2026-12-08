@@ -189,6 +189,44 @@ node n1-01c/tools/eval_offline.mjs --frames ../data/nuscenes_eval/frames.json --
 
 ---
 
+### 6.1 Đo người dùng (log thao tác và xuất kết quả)
+
+UI ghi các thao tác sau vào log sự kiện của CVAT (ClickHouse). Chỉ ghi log, không đổi annotation.
+
+| Thao tác | Event (`scope` / `obj_name` / `obj_val`) | Dữ liệu kèm theo |
+|---|---|---|
+| Click Auto ra đề xuất | `debug:info` / `auto_cuboid_proposal` / `click` | confidence, nguồn (geometric / detector), số điểm, cảnh báo, points |
+| Bấm Y, Shift+Y | `debug:info` / `auto_cuboid_proposal` / `turn` | như trên, `quarterTurns` |
+| Bấm Esc hoặc rời chế độ khi còn đề xuất | `debug:info` / `auto_cuboid_proposal` / `cancel` | frame |
+| Bắt đầu gọi detector | `debug:info` / `auto_cuboid_proposal` / `detecting` | frame (thời gian chờ = tới event `click` kế tiếp) |
+| Đặt hộp (Draw thường hoặc Enter ở Auto) | `draw:object` | `duration`, `autoCuboid` (confidence), `points` |
+| Sửa cuboid trong các view 3D | `drag:object` (chỉ di chuyển) hoặc `resize:object` / `cuboid3d` | `obj_id` = clientID, `kinds` (move / rotate / resize), `from`, `to` |
+
+`from` của lần sửa đầu tiên trùng với `points` của `draw:object`, nên nối được các lần sửa với hộp vừa đặt.
+
+Yêu cầu: container `cvat_vector` phải đang chạy. Trình duyệt gửi log theo đợt khoảng 2 phút một lần, và gửi khi Save. Vì vậy cần **Save rồi chờ khoảng 2 phút** trước khi đóng tab.
+
+Kiểm tra (smoke test) sau khi làm thử các thao tác trên một job:
+
+```powershell
+node n1-01c/tools/study_export.mjs --check --jobs <job_id> --minutes 60
+```
+
+Xuất kết quả của một người. Script chỉ đọc ClickHouse và DB, không ghi gì vào CVAT. Phương thức là một trong `manual | geometric | detector | practice`.
+
+```powershell
+node n1-01c/tools/study_export.mjs --member TV1 --jobs 101:S1:manual,102:S2:geometric,103:S3:detector --sheet sheet.csv
+```
+
+Kết quả nằm trong `n1-01c-study-export/<member>_<ngày>.zip` (trên Linux là `.tar.gz`), gồm:
+- `events.csv`: đã bỏ tên, email và địa chỉ người dùng;
+- `shapes.psv`;
+- `jobs.json`: nối job với scene, bộ frame và phương thức;
+- `manifest.json`: commit, ID image UI, phiên bản CVAT, cấu hình máy, thời gian chờ detector, số event theo từng job;
+- `sheet.csv`.
+
+---
+
 ## 7. Thêm class / profile kích thước
 
 Sửa `cvat-ui/src/utils/auto-cuboid-priors.ts`:

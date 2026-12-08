@@ -81,3 +81,6 @@ cvat-ui/dist
 **/!.yarn/releases
 **/!.yarn/sdks
 **/!.yarn/versions
+
+# N1-01C user study exports (study_export.mjs)
+n1-01c-study-export/
