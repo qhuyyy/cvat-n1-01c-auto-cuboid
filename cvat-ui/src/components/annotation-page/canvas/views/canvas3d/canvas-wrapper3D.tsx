@@ -589,6 +589,8 @@ export const FrontViewComponent = React.memo(
 
 const Canvas3DWrapperComponent = React.memo((props: Props): null => {
     const animateId = useRef(0);
+    // N1-01C (event log for the user study): an auto cuboid proposal is shown and not yet accepted / cancelled
+    const autoCuboidPending = useRef(false);
 
     const {
         opacity,
@@ -662,6 +664,15 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
     };
 
     const onCanvasCancel = (): void => {
+        if (autoCuboidPending.current) {
+            // N1-01C: a shown proposal was discarded (Esc or leaving the mode) without being accepted
+            autoCuboidPending.current = false;
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: 'cancel',
+                frame,
+            });
+        }
         message.destroy('cvat-auto-cuboid-status');
         onResetCanvas();
     };
@@ -676,12 +687,19 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             // N1-01C: the proposal was accepted, its "Enter to accept" status is outdated
             message.destroy('cvat-auto-cuboid-status');
         }
+        autoCuboidPending.current = false;
         const isDrawnFromScratch = !state.label;
         if (isDrawnFromScratch) {
             jobInstance.logger.log(EventScope.drawObject, {
                 count: 1,
                 duration,
-                ...(autoCuboid ? { autoCuboid: autoCuboid.confidence } : {}),
+                ...(autoCuboid ? {
+                    autoCuboid: autoCuboid.confidence,
+                    autoCuboidSource: autoCuboid.source ?? 'geometric',
+                } : {}),
+                // N1-01C: the drawn points link this event to the later edits of the same object (their "from")
+                ...(Array.isArray(state.points) ? { points: [...state.points] } : {}),
+                frame,
             });
         } else {
             jobInstance.logger.log(EventScope.pasteObject, { count: 1, duration });
@@ -704,6 +722,31 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
     // N1-01C: status of the auto cuboid estimation
     const onCanvasAutoCuboid = (event: CustomEvent): void => {
         const detail = event.detail || {};
+        if (detail.status === 'detecting') {
+            // N1-01C: start of a detector request, the next 'click' proposal ends it (machine waiting time)
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: 'detecting',
+                label: detail.labelName ?? null,
+                frame,
+            });
+        } else if (detail.trigger === 'click' || detail.trigger === 'turn') {
+            // N1-01C: every proposal (click) and every manual turn (Y / Shift+Y) goes to the event log
+            autoCuboidPending.current = Array.isArray(detail.points);
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: detail.trigger,
+                status: detail.status,
+                confidence: detail.confidence,
+                source: detail.source ?? 'geometric',
+                label: detail.labelName ?? null,
+                clusterSize: detail.clusterSize ?? null,
+                quarterTurns: detail.manualQuarterTurns ?? 0,
+                warnings: detail.warnings ?? [],
+                points: detail.points ?? null,
+                frame,
+            });
+        }
         const key = 'cvat-auto-cuboid-status';
         const warnings: string[] = detail.warnings || [];
         const notes: string[] = [];
@@ -809,6 +852,32 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
     const onCanvasEditDone = (event: any): void => {
         const { onUpdateAnnotations } = props;
         const { state, points } = event.detail;
+        // N1-01C (event log for the user study): one event per edit of a cuboid in the 3D views,
+        // classified by what changed (position, rotation, size); "from" / "to" link the edits of one object
+        const previous: number[] = Array.isArray(state.points) ? [...state.points] : [];
+        const changed = (first: number, last: number): boolean => {
+            for (let i = first; i <= last; i++) {
+                if (Math.abs((previous[i] ?? 0) - (points[i] ?? 0)) > 1e-6) return true;
+            }
+            return false;
+        };
+        const kinds = [
+            ...(changed(0, 2) ? ['move'] : []),
+            ...(changed(3, 5) ? ['rotate'] : []),
+            ...(changed(6, 8) ? ['resize'] : []),
+        ];
+        if (kinds.length) {
+            jobInstance.logger.log(kinds.length === 1 && kinds[0] === 'move' ?
+                EventScope.dragObject : EventScope.resizeObject, {
+                obj_name: 'cuboid3d',
+                obj_id: state.clientID,
+                server_id: state.serverID ?? null,
+                kinds,
+                from: previous,
+                to: [...points],
+                frame: state.frame,
+            });
+        }
         state.points = points;
         onUpdateAnnotations([state]);
     };

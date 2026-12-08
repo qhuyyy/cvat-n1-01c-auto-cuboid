@@ -1092,7 +1092,8 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         });
     };
 
-    private showAutoCuboidResult(result: AutoCuboidResult): void {
+    // trigger: what produced this proposal (a click on the cloud or a manual turn with Y / Shift+Y), for the event log
+    private showAutoCuboidResult(result: AutoCuboidResult, trigger: 'click' | 'turn' = 'click'): void {
         if (result.points) {
             const [x, y, z, rx, ry, rz, sx, sy, sz] = result.points;
             this.cube.setPosition(x, y, z);
@@ -1110,7 +1111,7 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         this.dispatchEvent(new CustomEvent('canvas.autocuboid', {
             bubbles: false,
             cancelable: true,
-            detail: this.summarizeAutoCuboid(result),
+            detail: { ...this.summarizeAutoCuboid(result), trigger, points: result.points ? [...result.points] : null },
         }));
     }
 
@@ -1129,7 +1130,9 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         event.stopPropagation();
         if (isTurn) {
             if (!event.repeat) {
-                this.showAutoCuboidResult(turnProposalManually(this.autoCuboidProposal, event.shiftKey ? 1 : 2));
+                this.showAutoCuboidResult(
+                    turnProposalManually(this.autoCuboidProposal, event.shiftKey ? 1 : 2), 'turn',
+                );
             }
             return;
         }
