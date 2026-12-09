@@ -39,11 +39,13 @@ const METHODS = ['manual', 'geometric', 'detector', 'practice'];
 
 // Study design (plan, section 3.4). The study task holds one frame per set (make_nuscenes_task.py --study).
 const STUDY_SETS = { 'scene-0103': 'S1', 'scene-0655': 'S2', 'scene-0916': 'S3', 'scene-0757': 'practice' };
+// TV2-TV5 annotate in the study; TV1 (team lead, wrote the tool) only runs the pilot, not counted
 const STUDY_METHODS = { // member -> set -> method, and the order of the sets
-    TV1: { S1: 'manual', S2: 'geometric', S3: 'detector', order: ['S1', 'S2', 'S3'] },
-    TV2: { S1: 'geometric', S2: 'detector', S3: 'manual', order: ['S1', 'S2', 'S3'] },
-    TV3: { S1: 'detector', S2: 'manual', S3: 'geometric', order: ['S1', 'S2', 'S3'] },
-    TV4: { S1: 'manual', S2: 'detector', S3: 'geometric', order: ['S3', 'S2', 'S1'] },
+    TV1: { S1: 'manual', S2: 'geometric', S3: 'detector', order: ['S1', 'S2', 'S3'], pilot: true },
+    TV2: { S1: 'manual', S2: 'geometric', S3: 'detector', order: ['S1', 'S2', 'S3'] },
+    TV3: { S1: 'geometric', S2: 'detector', S3: 'manual', order: ['S1', 'S2', 'S3'] },
+    TV4: { S1: 'detector', S2: 'manual', S3: 'geometric', order: ['S1', 'S2', 'S3'] },
+    TV5: { S1: 'manual', S2: 'detector', S3: 'geometric', order: ['S3', 'S2', 'S1'] },
 };
 const METHOD_HOWTO = {
     practice: 'practice: try Draw cuboid, Auto, Auto + detector freely (not counted)',
@@ -188,9 +190,10 @@ const jobIds = jobs.map((j) => j.job);
 
 // ------------------------------------------------------------------ plan mode (what to do in which job)
 if (args.plan) {
-    if (!useTask || !STUDY_METHODS[args.member]) fail('--plan needs --member TV1..TV4 and --task <id>');
+    if (!useTask || !STUDY_METHODS[args.member]) fail('--plan needs --member TV1..TV5 and --task <id>');
     const order = ['practice', ...STUDY_METHODS[args.member].order];
-    console.log(`${args.member}, task ${args.task}: do the jobs in this order, Save after each frame`);
+    console.log(`${args.member}, task ${args.task}: do the jobs in this order, Save after each frame` +
+        `${STUDY_METHODS[args.member].pilot ? ' (PILOT: not counted in the results)' : ''}`);
     order.forEach((set, i) => {
         const j = jobs.find((x) => x.set === set);
         if (!j) fail(`no job for ${set} in task ${args.task}`);
@@ -304,6 +307,7 @@ const perJob = Object.fromEntries(jobRows.map((r) => {
 }));
 const manifest = {
     member,
+    pilot: Boolean(STUDY_METHODS[member]?.pilot),
     exportedAt: new Date().toISOString(),
     timestampsAre: 'UTC',
     code: {
