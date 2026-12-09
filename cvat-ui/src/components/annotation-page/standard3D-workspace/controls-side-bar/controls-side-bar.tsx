@@ -5,6 +5,7 @@
 
 import React from 'react';
 import Layout from 'antd/lib/layout';
+import message from 'antd/lib/message';
 import { ActiveControl } from 'reducers';
 import { Label, LabelType } from 'cvat-core-wrapper';
 import { Canvas3d as Canvas } from 'cvat-canvas3d-wrapper';
@@ -32,7 +33,7 @@ import { filterApplicableForType } from 'utils/filter-applicable-labels';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { ShortcutScope } from 'utils/enums';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
-import { startAutoCuboid } from 'utils/auto-cuboid-start';
+import { startAutoCuboid, refitAutoCuboid } from 'utils/auto-cuboid-start';
 
 interface Props {
     keyMap: KeyMap;
@@ -42,6 +43,8 @@ interface Props {
     labels: Label[];
     jobInstance: any;
     activeLabelID: number | null;
+    activatedStateID: number | null;
+    states: any[];
     repeatDrawShape(): void;
     redrawShape(): void;
     pasteShape(): void;
@@ -70,6 +73,14 @@ const componentShortcuts: Record<string, KeyMapItem> = {
         description: 'Start (or stop) drawing a cuboid by clicking on the object, ' +
             'with the latest used label and the auto cuboid settings of the Draw cuboid popover',
         sequences: ['a'],
+        scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
+    },
+    // N1-01C F1
+    REFIT_CUBOID_STANDARD_3D_CONTROLS: {
+        name: 'Refit cuboid',
+        description: 'Fit the selected cuboid again on the points inside it (auto cuboid settings of its label); ' +
+            'the proposal replaces the cuboid with Enter, Esc keeps the cuboid',
+        sequences: ['u'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
     },
     SWITCH_REDRAW_MODE_STANDARD_3D_CONTROLS: {
@@ -123,6 +134,8 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         labels,
         jobInstance,
         activeLabelID,
+        activatedStateID,
+        states,
         onAutoCuboidStart,
         redrawShape,
         repeatDrawShape,
@@ -164,6 +177,18 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         if (!label || typeof label.id !== 'number') return;
         startAutoCuboid(canvasInstance, label.name, jobInstance);
         onAutoCuboidStart(label.id);
+    };
+
+    // N1-01C F1: refit of the selected cuboid (the canvas shows the proposal, Enter / Esc decide)
+    const handleRefitCuboid = (event: KeyboardEvent | undefined): void => {
+        preventDefault(event);
+        if (activeControl !== ActiveControl.CURSOR) return;
+        const state = states.find((item: any) => item.clientID === activatedStateID);
+        if (!state || state.shapeType !== 'cuboid') {
+            message.info({ key: 'cvat-auto-cuboid-status', content: 'Refit: select a cuboid first' });
+            return;
+        }
+        refitAutoCuboid(canvasInstance, state.clientID, state.label.name);
     };
 
     const dynamicMergeIconProps =
@@ -258,6 +283,9 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         },
         SWITCH_AUTO_CUBOID_MODE_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
             handleAutoCuboidMode(event);
+        },
+        REFIT_CUBOID_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
+            handleRefitCuboid(event);
         },
     } : { ...handlers };
 

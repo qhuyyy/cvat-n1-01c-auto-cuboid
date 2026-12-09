@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
     estimateCuboid, angularDistance, pickDetection, proposeFromDetection,
-    rotateProposal, turnProposalManually, applyHeadingConvention,
+    rotateProposal, turnProposalManually, applyHeadingConvention, refitCuboid, refitSeedIndex,
 } from '../../cvat-canvas3d/src/typescript/autoCuboid.ts';
 import { computePointColors, valueRange, rainbow } from '../../cvat-canvas3d/src/typescript/pointColors.ts';
 import { simulate, clickNearCenter, mulberry32 } from '../tools/lidar_sim.mjs';
@@ -319,7 +319,69 @@ const sweepPass = sweepErr[Math.floor(sweepErr.length * 0.9)] <= 5;
         failed.length ? `failed: ${failed.join(', ')}` : `height ${hRange.min.toFixed(1)}..${hRange.max.toFixed(1)} m, distance 0..${dRange.max.toFixed(0)} m`);
 }
 
-const summary = { generatedAt: new Date().toISOString(), dataset: 'SYNTHETIC (lidar_sim.mjs)', priors: PRIORS, gtSizes: GT_SIZE, rows, sweep, failures };
+// 18. F1 refit: a misplaced box (shift 0.5-1 m, yaw ±15°, size ±20%) refitted on the points inside it.
+// The refit must be closer to the GT than the perturbed box and keep its heading (no 180° flip).
+const refitRows = [];
+{
+    const r = mulberry32(99);
+    let better = 0; let flips = 0; let failed = 0; let n = 0; let hidden = 0;
+    let sumBefore = 0; let sumAfter = 0; let sumYawBefore = 0; let sumYawAfter = 0;
+    let shown = null;
+    for (let k = 0; k < 24; k++) {
+        const az = r() * 2 * Math.PI;
+        const dist = 8 + r() * 14;
+        const yawDeg = r() * 360 - 180;
+        // every third case: a second car 0.6 m beside the object (the refit must not jump to it)
+        const gt = box('car', dist * Math.cos(az), dist * Math.sin(az), yawDeg);
+        const extra = k % 3 === 0 ? [box('car', gt.cx - 2.5 * Math.sin(gt.yaw), gt.cy + 2.5 * Math.cos(gt.yaw), yawDeg)] : [];
+        const sim = simulate({ boxes: [gt, ...extra] }, { seed: 100 + k });
+        const g = sim.boxes[0];
+        const shift = 0.5 + r() * 0.5; const dir = r() * 2 * Math.PI;
+        const dyaw = (r() * 30 - 15) * DEG;
+        const scale = () => 0.8 + r() * 0.4;
+        const perturbed = [g.cx + shift * Math.cos(dir), g.cy + shift * Math.sin(dir), g.cz + (r() - 0.5) * 0.4,
+            0, 0, g.yaw + dyaw, g.l * scale(), g.w * scale(), g.h * scale(), 0, 0, 0, 0, 0, 0, 0];
+        const res = refitCuboid(sim.positions, perturbed, PRIORS.car, {}, { mode: 'directed', frontAxis: 0 });
+        // a car fully hidden (by the neighbour) has no point: the right answer is no proposal
+        const gtPoints = Array.from(sim.owner).filter((o) => o === 0).length;
+        if (gtPoints === 0) {
+            hidden++;
+            if (res.points) failed++;
+            continue;
+        }
+        n++;
+        if (!res.points) { failed++; continue; }
+        const m = evaluate(res, g, sim.groundZ);
+        const before = Math.hypot(perturbed[0] - g.cx, perturbed[1] - g.cy);
+        const yawBefore = angularDistance(perturbed[5], g.yaw, 2 * Math.PI) / DEG;
+        sumBefore += before; sumAfter += m.centerErrXY;
+        sumYawBefore += yawBefore; sumYawAfter += m.yawErr360;
+        if (m.centerErrXY < before) better++;
+        if (m.yawErr360 > 90) flips++;
+        refitRows.push({ k, dist: +dist.toFixed(1), neighbour: extra.length > 0, before: +before.toFixed(3), after: +m.centerErrXY.toFixed(3),
+            yawBefore: +yawBefore.toFixed(1), yawAfter360: +m.yawErr360.toFixed(1), confidence: res.confidence });
+        if (!shown || m.centerErrXY >= before) shown = { res, m };
+    }
+    const ok = failed === 0 && flips === 0 && better >= Math.ceil(n * 0.9);
+    record('18. Refit of a perturbed box (24 cars)', 'Closer to GT, heading kept; hidden: none', shown.res, shown.m, ok,
+        `better=${better}/${n}, flips=${flips}, wrong=${failed}, hidden (no box expected)=${hidden}, cXY ${(sumBefore / n).toFixed(2)}→${(sumAfter / n).toFixed(2)} m, ` +
+        `yaw ${(sumYawBefore / n).toFixed(1)}→${(sumYawAfter / n).toFixed(1)}°`);
+
+    // a box with no object point inside (moved onto empty road): no proposal; the seed rule skips the ground
+    const sim = simulate({ boxes: [box('car', 10, 0, 0)] }, { seed: 5 });
+    const empty = refitCuboid(sim.positions, [-10, 6, -1, 0, 0, 0, 4.4, 1.85, 1.6], PRIORS.car);
+    const nowhere = refitCuboid(sim.positions, [500, 500, 0, 0, 0, 0, 4.4, 1.85, 1.6], PRIORS.car);
+    const seedOk = refitSeedIndex(sim.positions, [10, 0, sim.boxes[0].cz, 0, 0, 0, 4.4, 1.85, 1.6]) >= 0;
+    // heading kept: a car box turned by 180° by the annotator stays turned after the refit
+    const gtYaw = 0;
+    const turned = refitCuboid(sim.positions, [10.3, 0.2, sim.boxes[0].cz, 0, 0, Math.PI + 0.1, 4.4, 1.85, 1.6], PRIORS.car);
+    const keepsTurn = !!turned.points && angularDistance(turned.yaw, gtYaw + Math.PI, 2 * Math.PI) < 10 * DEG;
+    const pass = empty.points === null && empty.status !== 'ok' && nowhere.points === null && seedOk && keepsTurn;
+    record('18b. Refit: empty box / heading kept', 'No proposal on empty box; 180° kept', turned, evaluate(turned, sim.boxes[0], sim.groundZ), pass,
+        `empty=${empty.status}, far=${nowhere.status}, seed=${seedOk}, turnedYaw=${(turned.yaw / DEG).toFixed(1)}°`);
+}
+
+const summary = { generatedAt: new Date().toISOString(), dataset: 'SYNTHETIC (lidar_sim.mjs)', refit: refitRows, priors: PRIORS, gtSizes: GT_SIZE, rows, sweep, failures };
 fs.writeFileSync(path.join(outDir, 'synthetic_eval.json'), JSON.stringify(summary, null, 2));
 
 const md = [

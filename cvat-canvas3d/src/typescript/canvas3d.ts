@@ -15,6 +15,7 @@ import {
     GroupData,
     SplitData,
     MergeData,
+    AutoCuboidDrawData,
 } from './canvas3dModel';
 import {
     Canvas3dView, Canvas3dViewImpl, ViewsDOM, CameraAction,
@@ -36,6 +37,7 @@ interface Canvas3d {
     fitCanvas(): void;
     fit(): void;
     focus(clientID: number): void;
+    refitCuboid(clientID: number, config: AutoCuboidDrawData): void;
     group(groupData: GroupData): void;
     merge(mergeData: MergeData): void;
     split(splitData: SplitData): void;
@@ -117,6 +119,11 @@ class Canvas3dImpl implements Canvas3d {
         this.model.fit();
     }
 
+    // N1-01C F1: refit the cuboid clientID on its points (preview; Enter replaces, Esc keeps)
+    public refitCuboid(clientID: number, config: AutoCuboidDrawData): void {
+        this.view.refitCuboid(clientID, config);
+    }
+
     public fitCanvas(): void {
         // in spite of 2D canvas, 3D version fits automatically when external container resized
         // so, nothing to do here, but keep the method to keep the same interface as 2D canvas
@@ -131,6 +138,6 @@ export {
     Canvas3dImpl as Canvas3d, ViewType, MouseInteraction, CameraAction, Mode as CanvasMode,
 };
 
-export type { ViewsDOM };
+export type { ViewsDOM, AutoCuboidDrawData };
 export type { AutoCuboidDetection, AutoCuboidHeadingMode } from './autoCuboid';
 export type { PointColorMode } from './pointColors';

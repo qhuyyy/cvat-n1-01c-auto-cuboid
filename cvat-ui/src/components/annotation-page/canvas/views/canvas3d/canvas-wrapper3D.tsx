@@ -722,6 +722,65 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
     // N1-01C: status of the auto cuboid estimation
     const onCanvasAutoCuboid = (event: CustomEvent): void => {
         const detail = event.detail || {};
+        const statusKey = 'cvat-auto-cuboid-status';
+        // N1-01C F1: refit of an existing cuboid (U): proposal, manual turn, discarded
+        if (detail.trigger === 'refit_cancel') {
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: 'cancel',
+                source: 'refit',
+                reason: detail.reason ?? null,
+                obj_id: detail.clientID ?? null,
+                frame,
+            });
+            message.destroy(statusKey);
+            return;
+        }
+        if (detail.trigger === 'refit' && typeof detail.status === 'string' && detail.status.startsWith('refit_')) {
+            message.warning({
+                key: statusKey,
+                content: detail.status === 'refit_locked' ?
+                    'Refit: the cuboid is locked, hidden or outside' :
+                    'Refit: not available now (finish the current action, wait for the point cloud)',
+            });
+            return;
+        }
+        if (detail.trigger === 'refit' || (detail.trigger === 'turn' && detail.refit)) {
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: detail.trigger,
+                ...(detail.trigger === 'turn' ? { source: 'refit' } : {}),
+                status: detail.status,
+                confidence: detail.confidence,
+                label: detail.labelName ?? null,
+                clusterSize: detail.clusterSize ?? null,
+                quarterTurns: detail.manualQuarterTurns ?? 0,
+                warnings: detail.warnings ?? [],
+                obj_id: detail.clientID ?? null,
+                from: detail.from ?? null,
+                points: detail.points ?? null,
+                frame,
+            });
+            if (!Array.isArray(detail.points)) {
+                message.error({
+                    key: statusKey,
+                    content: detail.status === 'insufficient_points' ?
+                        'Refit: too few object points inside the cuboid, the cuboid is kept' :
+                        'Refit: no object point inside the cuboid (move it onto the object first)',
+                });
+                return;
+            }
+            const yawDeg = typeof detail.yaw === 'number' ? ((detail.yaw * 180) / Math.PI).toFixed(1) : '?';
+            const turned = detail.manualQuarterTurns ? `, turned ${detail.manualQuarterTurns * 90}° by hand` : '';
+            const content = `Refit (${detail.confidence} confidence): ${detail.clusterSize} pts, yaw ${yawDeg}°` +
+                `${turned}. Enter: replace the cuboid, Esc: keep it, Y: turn 180°`;
+            if (detail.confidence === 'low') {
+                message.warning({ key: statusKey, content: `Low confidence. ${content}`, duration: 0 });
+            } else {
+                message.success({ key: statusKey, content, duration: 0 });
+            }
+            return;
+        }
         if (detail.status === 'detecting') {
             // N1-01C: start of a detector request, the next 'click' proposal ends it (machine waiting time)
             jobInstance.logger.log(EventScope.debugInfo, {
@@ -851,7 +910,11 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
 
     const onCanvasEditDone = (event: any): void => {
         const { onUpdateAnnotations } = props;
-        const { state, points } = event.detail;
+        const { state, points, refit } = event.detail;
+        if (refit) {
+            // N1-01C F1: the refit proposal was accepted (Enter), its status message is outdated
+            message.destroy('cvat-auto-cuboid-status');
+        }
         // N1-01C (event log for the user study): one event per edit of a cuboid in the 3D views,
         // classified by what changed (position, rotation, size); "from" / "to" link the edits of one object
         const previous: number[] = Array.isArray(state.points) ? [...state.points] : [];
@@ -875,6 +938,11 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 kinds,
                 from: previous,
                 to: [...points],
+                ...(refit ? {
+                    refit: refit.confidence,
+                    refitTurns: refit.manualQuarterTurns ?? 0,
+                    duration: refit.duration ?? null,
+                } : {}),
                 frame: state.frame,
             });
         }

@@ -26,6 +26,8 @@ interface StateToProps {
     labels: any[];
     jobInstance: any;
     activeLabelID: number | null;
+    activatedStateID: number | null;
+    states: any[];
 }
 
 interface DispatchToProps {
@@ -43,6 +45,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
             canvas: { instance: canvasInstance, activeControl },
             job: { labels, instance: jobInstance },
             drawing: { activeLabelID },
+            annotations: { activatedStateID, states },
         },
         shortcuts: { keyMap, normalizedKeyMap },
     } = state;
@@ -55,6 +58,8 @@ function mapStateToProps(state: CombinedState): StateToProps {
         labels,
         jobInstance,
         activeLabelID: activeLabelID ?? null,
+        activatedStateID: activatedStateID ?? null,
+        states,
     };
 }
 
