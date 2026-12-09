@@ -21,7 +21,7 @@ import { ObjectState, ObjectType } from '.';
 import { disposeScene } from './utils';
 import {
     estimateCuboid, AutoCuboidResult, pickDetection, proposeFromDetection,
-    applyHeadingConvention, turnProposalManually, refitCuboid,
+    applyHeadingConvention, turnProposalManually, refitCuboid, groundLockProposal,
 } from './autoCuboid';
 import { computePointColors, PointColorMode } from './pointColors';
 
@@ -1051,8 +1051,15 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
             detector: result.detector ?? null,
             heading: config?.heading ?? null,
             manualQuarterTurns: result.manualQuarterTurns ?? 0,
+            groundLock: result.groundLock ? { ...result.groundLock } : null,
             elapsedMs: result.diagnostics.elapsedMs,
         };
+    }
+
+    // F2: with the ground lock on, a new proposal is put on the ground next to it (preview shows it before Enter)
+    private withGroundLock(positions: ArrayLike<number>, result: AutoCuboidResult): AutoCuboidResult {
+        if (!this.model.data.configuration.groundLock || !result.points) return result;
+        return groundLockProposal(positions, result);
     }
 
     private onAutoCuboidClick = (event: MouseEvent): void => {
@@ -1066,7 +1073,7 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         });
         // every new proposal follows the heading convention of the class (front axis, directed / axis / fixed)
         const present = (result: AutoCuboidResult): void => {
-            this.showAutoCuboidResult(applyHeadingConvention(result, config.heading));
+            this.showAutoCuboidResult(this.withGroundLock(positions, applyHeadingConvention(result, config.heading)));
         };
 
         if (!config.detector || seedIndex === null) {
@@ -1200,8 +1207,9 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
             return;
         }
         const from = [...state.points];
-        const result: AutoCuboidResult = refitCuboid(positions, from, config.dimensions, { ...(config.params || {}) },
-            config.heading);
+        const result: AutoCuboidResult = this.withGroundLock(positions, refitCuboid(
+            positions, from, config.dimensions, { ...(config.params || {}) }, config.heading,
+        ));
         if (!result.points) {
             this.dispatchEvent(new CustomEvent('canvas.autocuboid', {
                 bubbles: false,

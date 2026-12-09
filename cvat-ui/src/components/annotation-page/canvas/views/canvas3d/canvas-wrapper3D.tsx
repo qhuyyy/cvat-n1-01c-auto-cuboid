@@ -50,6 +50,7 @@ import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { scrollAndExpandState } from 'utils/objects-sidebar';
 import { getPointColorMode } from 'utils/point-color-settings';
+import { isGroundLockOn } from 'utils/ground-lock-settings';
 import { findLabelForClass } from 'utils/auto-cuboid-priors';
 
 const cvat = getCore();
@@ -722,6 +723,17 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
     // N1-01C: status of the auto cuboid estimation
     const onCanvasAutoCuboid = (event: CustomEvent): void => {
         const detail = event.detail || {};
+        // N1-01C F2: what the ground lock did with this proposal (null when the ground lock is off)
+        const groundNote = (): string | null => {
+            const lock = detail.groundLock;
+            if (!lock) return null;
+            if (lock.applied) return `put on the ground (${lock.dz > 0 ? '+' : ''}${lock.dz.toFixed(2)} m)`;
+            if (lock.reason === 'unchanged') return 'already on the ground';
+            if (lock.reason === 'few_ground_points') return 'ground lock: too few ground points, height kept';
+            if (lock.reason === 'too_far') return 'ground lock: ground too far from the cuboid, height kept';
+            if (lock.reason === 'tilted') return 'ground lock: tilted cuboid, height kept';
+            return null;
+        };
         const statusKey = 'cvat-auto-cuboid-status';
         // N1-01C F1: refit of an existing cuboid (U): proposal, manual turn, discarded
         if (detail.trigger === 'refit_cancel') {
@@ -756,6 +768,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 clusterSize: detail.clusterSize ?? null,
                 quarterTurns: detail.manualQuarterTurns ?? 0,
                 warnings: detail.warnings ?? [],
+                groundLock: detail.groundLock ?? null,
                 obj_id: detail.clientID ?? null,
                 from: detail.from ?? null,
                 points: detail.points ?? null,
@@ -772,8 +785,9 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             }
             const yawDeg = typeof detail.yaw === 'number' ? ((detail.yaw * 180) / Math.PI).toFixed(1) : '?';
             const turned = detail.manualQuarterTurns ? `, turned ${detail.manualQuarterTurns * 90}° by hand` : '';
+            const ground = groundNote() ? `, ${groundNote()}` : '';
             const content = `Refit (${detail.confidence} confidence): ${detail.clusterSize} pts, yaw ${yawDeg}°` +
-                `${turned}. Enter: replace the cuboid, Esc: keep it, Y: turn 180°`;
+                `${turned}${ground}. Enter: replace the cuboid, Esc: keep it, Y: turn 180°`;
             if (detail.confidence === 'low') {
                 message.warning({ key: statusKey, content: `Low confidence. ${content}`, duration: 0 });
             } else {
@@ -802,6 +816,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 clusterSize: detail.clusterSize ?? null,
                 quarterTurns: detail.manualQuarterTurns ?? 0,
                 warnings: detail.warnings ?? [],
+                groundLock: detail.groundLock ?? null,
                 points: detail.points ?? null,
                 frame,
             });
@@ -832,6 +847,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
         if (detail.heading?.mode === 'axis') notes.push('heading: axis only');
         if (detail.heading?.mode === 'fixed') notes.push('heading: none, yaw 0');
         if (detail.manualQuarterTurns) notes.push(`turned ${detail.manualQuarterTurns * 90}° by hand`);
+        if (groundNote()) notes.push(groundNote() as string);
         const yawDeg = typeof detail.yaw === 'number' ? ((detail.yaw * 180) / Math.PI).toFixed(1) : '?';
         const head = detail.source === 'detector' ?
             `${detail.labelName ?? 'Object'}: detector box (score ${detail.detector.score.toFixed(2)}), yaw ${yawDeg}°` :
@@ -1057,6 +1073,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             controlPointsSize,
             focusedObjectPadding,
             pointColorMode: getPointColorMode(),
+            groundLock: isGroundLockOn(),
         });
     }, [
         opacity, outlined, outlineColor,

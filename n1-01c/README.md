@@ -8,6 +8,7 @@ Bản fork của CVAT 2.82.1-alpha, thêm cho **3D workspace**:
 - **Tô màu point cloud** theo độ cao (z) hoặc khoảng cách tới cảm biến (chỉ hiển thị, không đổi dữ liệu).
 - **Phím A:** bật / tắt chế độ auto cuboid như phím N của Draw cuboid.
 - **Refit (phím U):** chọn một cuboid có sẵn (vẽ tay, auto hay detector), bấm U: thuật toán chạy lại trên các điểm trong hộp (nới rộng) và giữ hướng cũ; Enter thay hộp, Esc giữ hộp cũ.
+- **Ground lock (công tắc trong popover, mặc định tắt):** đặt đáy của đề xuất (click Auto và refit) xuống mặt đất đo quanh vật thể; chỉ khi đủ điểm mặt đất, nếu không giữ nguyên độ cao. Không đụng tới hộp vẽ tay hay hộp đang di chuyển.
 
 Backend CVAT **không bị sửa**; toàn bộ thay đổi nằm ở UI (`cvat-ui`, `cvat-canvas3d`). Báo cáo kỹ thuật và kết quả đo: [N1-01C_FINAL_REPORT.md](N1-01C_FINAL_REPORT.md).
 
@@ -122,6 +123,7 @@ Mức tin cậy **low** nghĩa là hộp cần kiểm tra kỹ (ít điểm, b�
 | **Use 3D detector** | Dùng hộp của detector khi click (cần mục 5). Không có hộp ở chỗ click → quay về ước lượng hình học |
 | **Heading** | Theo class: *Front / back* (có đầu xe), *Axis only* (chỉ trục, ví dụ barrier), *None (yaw 0)* (ví dụ traffic cone) |
 | **Front axis** | Trục cục bộ của cuboid chỉ về đầu vật thể: +X (đỏ, mặc định), +Y (xanh lá), −X, −Y. Đặt theo guideline của dự án |
+| **Ground lock** | Mặc định tắt. Bật: đáy của mỗi đề xuất (click Auto, refit U) đặt lên mặt đất cạnh vật thể, hộp xem trước đã ở độ cao mới trước khi Enter. Xem mục 4.6 |
 
 Mọi tuỳ chọn và kích thước sửa tay được lưu trong `localStorage` của trình duyệt, theo từng người dùng / máy, chưa đồng bộ giữa các máy.
 
@@ -142,6 +144,14 @@ Phím **A** có tên *Auto cuboid mode*, phím **U** có tên *Refit cuboid*, tr
 Cách tính: chỉ dùng điểm trong hộp cũ nới rộng (1 m, và tối thiểu 20% kích thước, thêm phần bù cho yaw lệch tới 15°) cộng mặt đất xung quanh, nên không nhảy sang vật thể bên cạnh. Trục dài lấy theo yaw của hộp cũ, đầu / đuôi giữ như hộp cũ (cuboid đã xoay bằng Y vẫn giữ hướng). Khi chỉ thấy một phần chiều dài vật thể (xe tải, bus bị che một đầu), hộp đặt gần vị trí hộp cũ nhất mà vẫn chứa hết các điểm; khi đám điểm rộng hơn hẳn kích thước (dính vật bên cạnh), hộp nằm trong đám điểm, gần hộp cũ nhất. Kích thước lấy theo class của label (như click Auto). Hộp bị khoá, ẩn hoặc outside thì không refit được. Không có điểm, hoặc chỉ 1–4 điểm của vật thể trong hộp: báo lỗi, không đề xuất, hộp cũ giữ nguyên.
 
 Đề xuất tự huỷ khi đổi frame, chọn object khác, bắt đầu vẽ hoặc khi hộp cũ bị sửa trong lúc chờ.
+
+### 4.6 Ground lock (khoá đề xuất xuống mặt đất)
+
+Bật công tắc **Ground lock** trong popover Draw cuboid. Từ đó mỗi đề xuất mới (click Auto, kể cả hộp detector, và refit U) được đặt đáy xuống mặt đất: mặt đất đo trên vòng 0,2–1,5 m quanh chân hộp, lấy độ cao xuất hiện nhiều nhất (đỉnh histogram 5 cm) trong nửa dưới các điểm của vòng. Chỉ x, y, kích thước, hướng giữ nguyên; chỉ z đổi.
+
+Hộp giữ nguyên độ cao khi: dưới 10 điểm mặt đất quanh hộp (thường là vật ở xa hơn khoảng 20–30 m hoặc bị che), mặt đất lệch hơn 1 m so với hộp, hoặc hộp bị nghiêng (> 5°). Thông báo ghi rõ đã đặt xuống bao nhiêu mét hay vì sao giữ nguyên.
+
+Ground lock **không** áp cho hộp vẽ tay hay hộp đang di chuyển: đo trên nuScenes cho thấy khoá hộp vẽ tay làm sai số z tăng (0,10 → 0,15 m). Kết quả đo: `n1-01c/results/ground_nuscenes_mini.md`; trên nuScenes mini sai số tâm z của refit giảm 0,26 → 0,21 m, hộp bị lún (> 0,2 m) 38% → 14% nhưng hộp lơ lửng tăng 9% → 15%; rõ nhất dưới 20 m (0,22 → 0,16 m).
 
 ---
 
@@ -188,7 +198,7 @@ Ghi chú:
 node n1-01c/tests/test_auto_cuboid.mjs
 ```
 
-Chạy 19 test thuật toán trên dữ liệu synthetic, không cần CVAT (test 18, 18b là refit); kết quả ghi vào `n1-01c/results/synthetic_eval.*`.
+Chạy 20 test thuật toán trên dữ liệu synthetic, không cần CVAT (test 18, 18b là refit, test 19 là ground lock); kết quả ghi vào `n1-01c/results/synthetic_eval.*`.
 
 Đánh giá trên nuScenes (cần dữ liệu đã chuyển đổi):
 
@@ -205,6 +215,12 @@ node n1-01c/tools/eval_offline.mjs --frames ../data/nuscenes_eval/frames.json --
 node n1-01c/tools/eval_refit.mjs --frames ../data/nuscenes_eval/frames.json --tag nuscenes_mini
 ```
 
+Đánh giá ground lock (F2): so sai số tâm z và tỉ lệ hộp lơ lửng / lún (đáy lệch > 0,2 m) có và không có ground lock, cho hộp click Auto, hộp refit và hộp vẽ tay; kết quả `n1-01c/results/ground_<tag>.*`:
+
+```powershell
+node n1-01c/tools/eval_ground.mjs --frames ../data/nuscenes_eval/frames.json --tag nuscenes_mini
+```
+
 ---
 
 ### 6.1 Đo người dùng (log thao tác và xuất kết quả)
@@ -213,12 +229,12 @@ UI ghi các thao tác sau vào log sự kiện của CVAT (ClickHouse). Chỉ gh
 
 | Thao tác | Event (`scope` / `obj_name` / `obj_val`) | Dữ liệu kèm theo |
 |---|---|---|
-| Click Auto ra đề xuất | `debug:info` / `auto_cuboid_proposal` / `click` | confidence, nguồn (geometric / detector), số điểm, cảnh báo, points |
+| Click Auto ra đề xuất | `debug:info` / `auto_cuboid_proposal` / `click` | confidence, nguồn (geometric / detector), số điểm, cảnh báo, points, `groundLock` (khi bật: applied, reason, dz, groundZ, support; tắt: null) |
 | Bấm Y, Shift+Y | `debug:info` / `auto_cuboid_proposal` / `turn` | như trên, `quarterTurns` |
 | Bấm Esc hoặc rời chế độ khi còn đề xuất | `debug:info` / `auto_cuboid_proposal` / `cancel` | frame |
 | Bắt đầu gọi detector | `debug:info` / `auto_cuboid_proposal` / `detecting` | frame (thời gian chờ = tới event `click` kế tiếp) |
 | Đặt hộp (Draw thường hoặc Enter ở Auto) | `draw:object` | `duration`, `autoCuboid` (confidence), `points` |
-| Bấm U (refit) ra đề xuất | `debug:info` / `auto_cuboid_proposal` / `refit` | confidence, số điểm, cảnh báo, `obj_id`, `from` (hộp cũ), `points` (đề xuất) |
+| Bấm U (refit) ra đề xuất | `debug:info` / `auto_cuboid_proposal` / `refit` | confidence, số điểm, cảnh báo, `obj_id`, `from` (hộp cũ), `points` (đề xuất), `groundLock` |
 | Bấm Y, Shift+Y khi đang refit | `debug:info` / `auto_cuboid_proposal` / `turn`, `source: refit` | như trên |
 | Esc hoặc đề xuất refit tự huỷ | `debug:info` / `auto_cuboid_proposal` / `cancel`, `source: refit` | `reason` (escape, deselected, frame_changed, draw_started, object_changed) |
 | Enter ở refit | `resize:object` / `drag:object` như sửa tay | thêm `refit` (confidence), `refitTurns`, `duration` |
@@ -274,4 +290,4 @@ Sau đó build lại image UI (mục 2).
 | `test-data/synthetic/` | Task synthetic và GT |
 | `results/`, `logs/` | Kết quả đo và log build / đánh giá |
 
-Mã nguồn tính năng: `cvat-canvas3d/src/typescript/autoCuboid.ts`, `pointColors.ts`, `canvas3dView.ts`; `cvat-ui/src/utils/auto-cuboid-*.ts`, `point-color-settings.ts`; `cvat-ui/src/components/annotation-page/standard-workspace/controls-side-bar/auto-cuboid-settings.tsx`.
+Mã nguồn tính năng: `cvat-canvas3d/src/typescript/autoCuboid.ts`, `pointColors.ts`, `canvas3dView.ts`; `cvat-ui/src/utils/auto-cuboid-*.ts`, `point-color-settings.ts`, `ground-lock-settings.ts`; `cvat-ui/src/components/annotation-page/standard-workspace/controls-side-bar/auto-cuboid-settings.tsx`.

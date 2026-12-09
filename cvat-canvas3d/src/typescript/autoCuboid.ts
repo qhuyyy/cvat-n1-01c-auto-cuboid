@@ -98,6 +98,10 @@ export interface AutoCuboidResult {
     detector?: { score: number; label: string };
     // quarter turns applied by the annotator with the hotkeys (Y = 180°, Shift+Y = 90°), for the event log
     manualQuarterTurns?: number;
+    // F2 ground lock of the proposal (only when the ground lock is on)
+    groundLock?: {
+        applied: boolean; reason: GroundLockReason; dz: number; groundZ: number | null; support: number;
+    };
     diagnostics: {
         searchRadius: number;
         clusterEps: number;
@@ -1376,4 +1380,139 @@ export function refitCuboid(
     // 'axis' (yaw mod 180°) and 'fixed' (yaw 0) classes: the convention decides, not the previous box
     const mode = heading.mode ?? DEFAULT_HEADING_CONVENTION.mode;
     return mode === 'directed' ? alignToPreviousYaw(conventional, box[5]) : conventional;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// N1-01C F2: ground lock. The bottom of a cuboid is put on the local ground next to it.
+// The ground under an object is hidden by the object, so it is measured on a close ring around the footprint:
+// the most frequent height (histogram peak, 5 cm bins) among the lower half of the ring points, refined by the
+// mean of the points within ±groundBand of the peak. The ground is reliable only with enough points at that height
+// (sparse ring = far objects, occlusion: the peak may be a car body or a wall); otherwise nothing is changed.
+
+export interface GroundLockOptions {
+    // ring around the footprint (m, distance outside the footprint)
+    ringInner: number;
+    ringOuter: number;
+    // points within this height (m) of the peak are ground points
+    groundBand: number;
+    // minimum number of ground points for a reliable ground
+    minSupport: number;
+    // the cuboid is not moved by more than this (m): a larger change is most likely a wrong ground
+    maxShift: number;
+    // cuboids tilted by more than this (rad, roll or pitch) are not changed
+    maxTilt: number;
+}
+
+// minSupport 10: on nuScenes mini (n1-01c/results/ground_nuscenes_mini.md) the best of 10 / 30 / 60 for proposals
+export const DEFAULT_GROUND_LOCK_OPTIONS: GroundLockOptions = {
+    ringInner: 0.2, ringOuter: 1.5, groundBand: 0.1, minSupport: 10, maxShift: 1.0, maxTilt: (5 * Math.PI) / 180,
+};
+
+export type GroundLockReason = 'applied' | 'unchanged' | 'few_ground_points' | 'too_far' | 'tilted' | 'invalid';
+
+export interface GroundLockResult {
+    // the cuboid points with the bottom on the ground (a copy of the input when not applied)
+    points: number[];
+    applied: boolean;
+    reason: GroundLockReason;
+    groundZ: number | null;
+    // ground points at the peak height, and all points of the ring
+    support: number;
+    ringPoints: number;
+    // change of the center z (m), 0 when not applied
+    dz: number;
+}
+
+export function estimateGroundNearBox(
+    positions: ArrayLike<number>,
+    box: ArrayLike<number>,
+    options: Partial<GroundLockOptions> = {},
+): { groundZ: number | null; support: number; ringPoints: number } {
+    const opts = { ...DEFAULT_GROUND_LOCK_OPTIONS, ...options };
+    const [cx, cy, cz] = [box[0], box[1], box[2]];
+    const yaw = box[5];
+    const [length, width, height] = [box[6], box[7], box[8]];
+    const cos = Math.cos(-yaw); const sin = Math.sin(-yaw);
+    const reach = Math.hypot(length, width) / 2 + opts.ringOuter;
+    // the ground is searched from 2 m below the bottom to 0.5 m above the top of the cuboid
+    const zLow = cz - height / 2 - 2.0;
+    const zHigh = cz + height / 2 + 0.5;
+    const ring: number[] = [];
+    const count = Math.floor(positions.length / 3);
+    for (let i = 0; i < count; i++) {
+        const dx = positions[i * 3] - cx; const dy = positions[i * 3 + 1] - cy; const z = positions[i * 3 + 2];
+        if (Math.abs(dx) > reach || Math.abs(dy) > reach || !(z >= zLow && z <= zHigh)) continue;
+        const lx = Math.abs(dx * cos - dy * sin) - length / 2;
+        const ly = Math.abs(dx * sin + dy * cos) - width / 2;
+        const outside = Math.hypot(Math.max(0, lx), Math.max(0, ly));
+        if (outside > opts.ringInner && outside <= opts.ringOuter) ring.push(z);
+    }
+    if (ring.length < 3) return { groundZ: null, support: 0, ringPoints: ring.length };
+    ring.sort((a, b) => a - b);
+    const lowest = ring[0];
+    const half = ring[Math.floor((ring.length - 1) / 2)];
+    const bins = new Map<number, number>();
+    for (const z of ring) {
+        if (z > half) break;
+        const b = Math.floor((z - lowest) / 0.05);
+        bins.set(b, (bins.get(b) ?? 0) + 1);
+    }
+    let peakBin = 0; let peakCount = -1;
+    for (const b of [...bins.keys()].sort((a, c) => a - c)) {
+        const v = (bins.get(b - 1) ?? 0) + (bins.get(b) ?? 0) + (bins.get(b + 1) ?? 0);
+        if (v > peakCount) { peakCount = v; peakBin = b; }
+    }
+    const peak = lowest + (peakBin + 0.5) * 0.05;
+    let sum = 0; let support = 0;
+    for (const z of ring) {
+        if (Math.abs(z - peak) <= opts.groundBand) { sum += z; support++; }
+    }
+    return { groundZ: support ? sum / support : null, support, ringPoints: ring.length };
+}
+
+// the cuboid with its bottom on the ground next to it (center z = ground + height / 2), x, y, size and yaw kept
+export function groundLockCuboid(
+    positions: ArrayLike<number>,
+    box: ArrayLike<number>,
+    options: Partial<GroundLockOptions> = {},
+): GroundLockResult {
+    const opts = { ...DEFAULT_GROUND_LOCK_OPTIONS, ...options };
+    const points = Array.from(box);
+    const result = (reason: GroundLockReason, extra: Partial<GroundLockResult> = {}): GroundLockResult => ({
+        points, applied: false, reason, groundZ: null, support: 0, ringPoints: 0, dz: 0, ...extra,
+    });
+    if (points.length < 9 || points.slice(0, 9).some((v) => !Number.isFinite(v)) || points[8] <= 0) {
+        return result('invalid');
+    }
+    if (Math.abs(points[3]) > opts.maxTilt || Math.abs(points[4]) > opts.maxTilt) return result('tilted');
+    const ground = estimateGroundNearBox(positions, points, opts);
+    const info = { groundZ: ground.groundZ, support: ground.support, ringPoints: ground.ringPoints };
+    if (ground.groundZ === null || ground.support < opts.minSupport) return result('few_ground_points', info);
+    const z = ground.groundZ + points[8] / 2;
+    const dz = z - points[2];
+    if (Math.abs(dz) > opts.maxShift) return result('too_far', info);
+    if (Math.abs(dz) < 0.005) return result('unchanged', info);
+    const moved = [...points];
+    moved[2] = z;
+    return { ...info, points: moved, applied: true, reason: 'applied', dz };
+}
+
+// a proposal with its bottom on the ground next to it (F2, ground lock of proposals); the proposal is kept when
+// the ground is not reliable, with the reason in result.groundLock
+export function groundLockProposal(
+    positions: ArrayLike<number>,
+    result: AutoCuboidResult,
+    options: Partial<GroundLockOptions> = {},
+): AutoCuboidResult {
+    if (!result.points) return result;
+    const lock = groundLockCuboid(positions, result.points, options);
+    const groundLock = {
+        applied: lock.applied, reason: lock.reason, dz: lock.dz, groundZ: lock.groundZ, support: lock.support,
+    };
+    if (!lock.applied) return { ...result, groundLock };
+    const points = [...result.points];
+    points[2] = lock.points[2];
+    const center: [number, number, number] | null = result.center ?
+        [result.center[0], result.center[1], lock.points[2]] : null;
+    return { ...result, points, center, groundLock };
 }
