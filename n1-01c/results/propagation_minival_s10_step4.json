@@ -1,0 +1,542 @@
+{
+  "tag": "minival_s10_step4",
+  "pairs": 73,
+  "objects": 1693,
+  "maxRange": 30,
+  "minPoints": 5,
+  "motion": {
+    "pairs": 73,
+    "estimated": 66,
+    "noEstimate": 7,
+    "shiftMedian": 9.358417321390819,
+    "dtMedian": 0.09237218211799439,
+    "dtP95": 0.2375876094101151,
+    "dtMax": 0.3544185617830721,
+    "dAngleMedian": 0.120769049928592,
+    "dAngleP95": 0.5765400902467126,
+    "dAngleMax": 0.7569024276790605,
+    "inliersMedian": 29
+  },
+  "results": {
+    "review": {
+      "all": {
+        "objects": 1693,
+        "withBox": 0.9781453041937389,
+        "iouMeanAll": 0.7299853650638422,
+        "iouOver05All": 0.8895451860602481,
+        "flipped": 0.03982300884955752,
+        "flippedPedestrian": 0.03612167300380228,
+        "carried": 0
+      },
+      "static": {
+        "objects": 1255,
+        "withBox": 0.9800796812749004,
+        "iouMeanAll": 0.7597742696284959,
+        "iouOver05All": 0.9123505976095617,
+        "flipped": 0.04277566539923954,
+        "flippedPedestrian": 0.07865168539325842,
+        "carried": 0
+      },
+      "moving": {
+        "objects": 438,
+        "withBox": 0.9726027397260274,
+        "iouMeanAll": 0.6446313120304156,
+        "iouOver05All": 0.8242009132420092,
+        "flipped": 0,
+        "flippedPedestrian": 0.014367816091954023,
+        "carried": 0
+      },
+      "car": {
+        "objects": 1072,
+        "withBox": 0.9869402985074627,
+        "iouMeanAll": 0.8124500648152586,
+        "iouOver05All": 0.9794776119402985,
+        "flipped": 0.04158790170132325,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "truck": {
+        "objects": 54,
+        "withBox": 0.9444444444444444,
+        "iouMeanAll": 0.8232679987290787,
+        "iouOver05All": 0.9444444444444444,
+        "flipped": 0.0196078431372549,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "bus": {
+        "objects": 21,
+        "withBox": 1,
+        "iouMeanAll": 0.8526484630985249,
+        "iouOver05All": 1,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "pedestrian": {
+        "objects": 546,
+        "withBox": 0.9633699633699634,
+        "iouMeanAll": 0.5541330840928356,
+        "iouOver05All": 0.7032967032967034,
+        "flipped": null,
+        "flippedPedestrian": 0.03612167300380228,
+        "carried": 0
+      }
+    },
+    "copy": {
+      "all": {
+        "objects": 1693,
+        "withBox": 1,
+        "iouMeanAll": 0.006518190324896182,
+        "iouOver05All": 0.0017720023626698169,
+        "flipped": 0,
+        "flippedPedestrian": 0,
+        "carried": 0
+      },
+      "static": {
+        "objects": 1255,
+        "withBox": 1,
+        "iouMeanAll": 0.006397350650760921,
+        "iouOver05All": 0.002390438247011952,
+        "flipped": 0,
+        "flippedPedestrian": 0,
+        "carried": 0
+      },
+      "moving": {
+        "objects": 438,
+        "withBox": 1,
+        "iouMeanAll": 0.006864431856950407,
+        "iouOver05All": 0,
+        "flipped": 0,
+        "flippedPedestrian": 0,
+        "carried": 0
+      },
+      "car": {
+        "objects": 1072,
+        "withBox": 1,
+        "iouMeanAll": 0.00745901287133744,
+        "iouOver05All": 0.0018656716417910447,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "truck": {
+        "objects": 54,
+        "withBox": 1,
+        "iouMeanAll": 0.02214536442964822,
+        "iouOver05All": 0.018518518518518517,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "bus": {
+        "objects": 21,
+        "withBox": 1,
+        "iouMeanAll": 0.08162163874102897,
+        "iouOver05All": 0,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "pedestrian": {
+        "objects": 546,
+        "withBox": 1,
+        "iouMeanAll": 0.00023686873482213676,
+        "iouOver05All": 0,
+        "flipped": null,
+        "flippedPedestrian": 0,
+        "carried": 0
+      }
+    },
+    "ego_copy": {
+      "all": {
+        "objects": 1693,
+        "withBox": 1,
+        "iouMeanAll": 0.6717612556260855,
+        "iouOver05All": 0.7282929710572947,
+        "flipped": 0,
+        "flippedPedestrian": 0,
+        "carried": 0
+      },
+      "static": {
+        "objects": 1255,
+        "withBox": 1,
+        "iouMeanAll": 0.8904188236433876,
+        "iouOver05All": 0.9705179282868526,
+        "flipped": 0,
+        "flippedPedestrian": 0,
+        "carried": 0
+      },
+      "moving": {
+        "objects": 438,
+        "withBox": 1,
+        "iouMeanAll": 0.045242424891578314,
+        "iouOver05All": 0.03424657534246575,
+        "flipped": 0,
+        "flippedPedestrian": 0,
+        "carried": 0
+      },
+      "car": {
+        "objects": 1072,
+        "withBox": 1,
+        "iouMeanAll": 0.8870806331361958,
+        "iouOver05All": 0.9598880597014925,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "truck": {
+        "objects": 54,
+        "withBox": 1,
+        "iouMeanAll": 0.907728956984912,
+        "iouOver05All": 0.9629629629629629,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "bus": {
+        "objects": 21,
+        "withBox": 1,
+        "iouMeanAll": 0.17128256154005195,
+        "iouOver05All": 0.047619047619047616,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "pedestrian": {
+        "objects": 546,
+        "withBox": 1,
+        "iouMeanAll": 0.2449213728634323,
+        "iouOver05All": 0.2765567765567766,
+        "flipped": null,
+        "flippedPedestrian": 0,
+        "carried": 0
+      }
+    },
+    "carry": {
+      "all": {
+        "objects": 1693,
+        "withBox": 1,
+        "iouMeanAll": 0.6227268134061548,
+        "iouOver05All": 0.722386296515062,
+        "flipped": 0,
+        "flippedPedestrian": 0,
+        "carried": 0.20850561134081513
+      },
+      "static": {
+        "objects": 1255,
+        "withBox": 1,
+        "iouMeanAll": 0.8011343118503192,
+        "iouOver05All": 0.9298804780876494,
+        "flipped": 0,
+        "flippedPedestrian": 0,
+        "carried": 0.005577689243027889
+      },
+      "moving": {
+        "objects": 438,
+        "withBox": 1,
+        "iouMeanAll": 0.11153637836636536,
+        "iouOver05All": 0.1278538812785388,
+        "flipped": 0,
+        "flippedPedestrian": 0,
+        "carried": 0.7899543378995434
+      },
+      "car": {
+        "objects": 1072,
+        "withBox": 1,
+        "iouMeanAll": 0.8248556505528442,
+        "iouOver05All": 0.9626865671641791,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0.027985074626865673
+      },
+      "truck": {
+        "objects": 54,
+        "withBox": 1,
+        "iouMeanAll": 0.870916285963142,
+        "iouOver05All": 0.9629629629629629,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0.037037037037037035
+      },
+      "bus": {
+        "objects": 21,
+        "withBox": 1,
+        "iouMeanAll": 0.7246540269462474,
+        "iouOver05All": 0.8095238095238095,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0.19047619047619047
+      },
+      "pedestrian": {
+        "objects": 546,
+        "withBox": 1,
+        "iouMeanAll": 0.197406636806022,
+        "iouOver05All": 0.22344322344322345,
+        "flipped": null,
+        "flippedPedestrian": 0,
+        "carried": 0.5805860805860806
+      }
+    },
+    "review_heading": {
+      "all": {
+        "objects": 1693,
+        "withBox": 0.9781453041937389,
+        "iouMeanAll": 0.7299853650638422,
+        "iouOver05All": 0.8895451860602481,
+        "flipped": 0,
+        "flippedPedestrian": 0.028517110266159697,
+        "carried": 0
+      },
+      "static": {
+        "objects": 1255,
+        "withBox": 0.9800796812749004,
+        "iouMeanAll": 0.7597742696284959,
+        "iouOver05All": 0.9123505976095617,
+        "flipped": 0,
+        "flippedPedestrian": 0.02247191011235955,
+        "carried": 0
+      },
+      "moving": {
+        "objects": 438,
+        "withBox": 0.9726027397260274,
+        "iouMeanAll": 0.6446313120304156,
+        "iouOver05All": 0.8242009132420092,
+        "flipped": 0,
+        "flippedPedestrian": 0.031609195402298854,
+        "carried": 0
+      },
+      "car": {
+        "objects": 1072,
+        "withBox": 0.9869402985074627,
+        "iouMeanAll": 0.8124500648152586,
+        "iouOver05All": 0.9794776119402985,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "truck": {
+        "objects": 54,
+        "withBox": 0.9444444444444444,
+        "iouMeanAll": 0.8232679987290787,
+        "iouOver05All": 0.9444444444444444,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "bus": {
+        "objects": 21,
+        "withBox": 1,
+        "iouMeanAll": 0.8526484630985249,
+        "iouOver05All": 1,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "pedestrian": {
+        "objects": 546,
+        "withBox": 0.9633699633699634,
+        "iouMeanAll": 0.5541330840928356,
+        "iouOver05All": 0.7032967032967034,
+        "flipped": null,
+        "flippedPedestrian": 0.028517110266159697,
+        "carried": 0
+      }
+    },
+    "review_smart": {
+      "all": {
+        "objects": 1693,
+        "withBox": 0.9781453041937389,
+        "iouMeanAll": 0.7907788582654356,
+        "iouOver05All": 0.8930891907855877,
+        "flipped": 0,
+        "flippedPedestrian": 0.030418250950570342,
+        "carried": 0
+      },
+      "static": {
+        "objects": 1255,
+        "withBox": 0.9800796812749004,
+        "iouMeanAll": 0.8502452580727919,
+        "iouOver05All": 0.9298804780876494,
+        "flipped": 0,
+        "flippedPedestrian": 0.028089887640449437,
+        "carried": 0
+      },
+      "moving": {
+        "objects": 438,
+        "withBox": 0.9726027397260274,
+        "iouMeanAll": 0.6203899729726725,
+        "iouOver05All": 0.7876712328767124,
+        "flipped": 0,
+        "flippedPedestrian": 0.031609195402298854,
+        "carried": 0
+      },
+      "car": {
+        "objects": 1072,
+        "withBox": 0.9869402985074627,
+        "iouMeanAll": 0.8972372178579909,
+        "iouOver05All": 0.9841417910447762,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "truck": {
+        "objects": 54,
+        "withBox": 0.9444444444444444,
+        "iouMeanAll": 0.8878463050570438,
+        "iouOver05All": 0.9444444444444444,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "bus": {
+        "objects": 21,
+        "withBox": 1,
+        "iouMeanAll": 0.8526484630985249,
+        "iouOver05All": 1,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "pedestrian": {
+        "objects": 546,
+        "withBox": 0.9633699633699634,
+        "iouMeanAll": 0.5697820353506725,
+        "iouOver05All": 0.7051282051282052,
+        "flipped": null,
+        "flippedPedestrian": 0.030418250950570342,
+        "carried": 0
+      }
+    },
+    "review_heading_est": {
+      "all": {
+        "objects": 1693,
+        "withBox": 0.9781453041937389,
+        "iouMeanAll": 0.7299853650638422,
+        "iouOver05All": 0.8895451860602481,
+        "flipped": 0,
+        "flippedPedestrian": 0.03612167300380228,
+        "carried": 0
+      },
+      "static": {
+        "objects": 1255,
+        "withBox": 0.9800796812749004,
+        "iouMeanAll": 0.7597742696284959,
+        "iouOver05All": 0.9123505976095617,
+        "flipped": 0,
+        "flippedPedestrian": 0.07865168539325842,
+        "carried": 0
+      },
+      "moving": {
+        "objects": 438,
+        "withBox": 0.9726027397260274,
+        "iouMeanAll": 0.6446313120304156,
+        "iouOver05All": 0.8242009132420092,
+        "flipped": 0,
+        "flippedPedestrian": 0.014367816091954023,
+        "carried": 0
+      },
+      "car": {
+        "objects": 1072,
+        "withBox": 0.9869402985074627,
+        "iouMeanAll": 0.8124500648152586,
+        "iouOver05All": 0.9794776119402985,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "truck": {
+        "objects": 54,
+        "withBox": 0.9444444444444444,
+        "iouMeanAll": 0.8232679987290787,
+        "iouOver05All": 0.9444444444444444,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "bus": {
+        "objects": 21,
+        "withBox": 1,
+        "iouMeanAll": 0.8526484630985249,
+        "iouOver05All": 1,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "pedestrian": {
+        "objects": 546,
+        "withBox": 0.9633699633699634,
+        "iouMeanAll": 0.5541330840928356,
+        "iouOver05All": 0.7032967032967034,
+        "flipped": null,
+        "flippedPedestrian": 0.03612167300380228,
+        "carried": 0
+      }
+    },
+    "review_smart_est": {
+      "all": {
+        "objects": 1693,
+        "withBox": 0.9781453041937389,
+        "iouMeanAll": 0.7669883276951676,
+        "iouOver05All": 0.8930891907855877,
+        "flipped": 0,
+        "flippedPedestrian": 0.030418250950570342,
+        "carried": 0
+      },
+      "static": {
+        "objects": 1255,
+        "withBox": 0.9800796812749004,
+        "iouMeanAll": 0.8160357832261234,
+        "iouOver05All": 0.9266932270916335,
+        "flipped": 0,
+        "flippedPedestrian": 0.033707865168539325,
+        "carried": 0
+      },
+      "moving": {
+        "objects": 438,
+        "withBox": 0.9726027397260274,
+        "iouMeanAll": 0.6264528101350139,
+        "iouOver05All": 0.7968036529680366,
+        "flipped": 0,
+        "flippedPedestrian": 0.028735632183908046,
+        "carried": 0
+      },
+      "car": {
+        "objects": 1072,
+        "withBox": 0.9869402985074627,
+        "iouMeanAll": 0.8728223486375136,
+        "iouOver05All": 0.9832089552238806,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "truck": {
+        "objects": 54,
+        "withBox": 0.9444444444444444,
+        "iouMeanAll": 0.8398310817499443,
+        "iouOver05All": 0.9444444444444444,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "bus": {
+        "objects": 21,
+        "withBox": 1,
+        "iouMeanAll": 0.8526484630985249,
+        "iouOver05All": 1,
+        "flipped": 0,
+        "flippedPedestrian": null,
+        "carried": 0
+      },
+      "pedestrian": {
+        "objects": 546,
+        "withBox": 0.9633699633699634,
+        "iouMeanAll": 0.5486981408588649,
+        "iouOver05All": 0.706959706959707,
+        "flipped": null,
+        "flippedPedestrian": 0.030418250950570342,
+        "carried": 0
+      }
+    }
+  }
+}

@@ -36,12 +36,6 @@ export interface AutoCuboidParams {
     minAspectForYaw: number;
     // max distance (XY) from the seed to a non-ground point if the click hits the ground
     groundSeedSearchRadius: number;
-    // N1-01C F1 (refit): yaw of the previous box; the length goes along the fitted axis closest to it
-    // (mod 180°) instead of being guessed from the observed extents. null: no hint (a click)
-    lengthAxisHint: number | null;
-    // N1-01C F1 (refit): XY center of the previous box. Along an axis where the points cover less than the
-    // box size, the box goes as close to it as the points allow (instead of away from the sensor)
-    centerHint: [number, number] | null;
 }
 
 export const DEFAULT_AUTO_CUBOID_PARAMS: AutoCuboidParams = {
@@ -53,8 +47,6 @@ export const DEFAULT_AUTO_CUBOID_PARAMS: AutoCuboidParams = {
     minYawPoints: 8,
     minAspectForYaw: 1.2,
     groundSeedSearchRadius: 1.0,
-    lengthAxisHint: null,
-    centerHint: null,
 };
 
 export type AutoCuboidStatus = 'ok' | 'low_confidence' | 'insufficient_points' | 'ground_click' | 'no_point';
@@ -98,10 +90,6 @@ export interface AutoCuboidResult {
     detector?: { score: number; label: string };
     // quarter turns applied by the annotator with the hotkeys (Y = 180°, Shift+Y = 90°), for the event log
     manualQuarterTurns?: number;
-    // F2 ground lock of the proposal (only when the ground lock is on)
-    groundLock?: {
-        applied: boolean; reason: GroundLockReason; dz: number; groundZ: number | null; support: number;
-    };
     diagnostics: {
         searchRadius: number;
         clusterEps: number;
@@ -833,10 +821,7 @@ function estimateCuboidCore(
         );
         const exceedA = exceed(lenA, lenB);
         const exceedB = exceed(lenB, lenA);
-        const hint = params.lengthAxisHint;
-        if (hint !== null && Number.isFinite(hint)) {
-            lengthAxis = angularDistance(hint, axisA, Math.PI) <= angularDistance(hint, axisB, Math.PI) ? axisA : axisB;
-        } else if (Math.abs(exceedA - exceedB) > 0.2) {
+        if (Math.abs(exceedA - exceedB) > 0.2) {
             lengthAxis = exceedA < exceedB ? axisA : axisB;
         } else if (Math.max(lenA, lenB) > prior.width * 1.2) {
             lengthAxis = lenA >= lenB ? axisA : axisB;
@@ -894,26 +879,15 @@ function estimateCuboidCore(
     }
 
     // 9. anchor the box to the faces visible from the sensor
-    const hint = params.centerHint;
-    // alongLength: the hint decides where a partly seen object lies along its length (an end may be hidden);
-    // across, the visible side faces the sensor and the rest of the object is behind it (sensor rule)
-    const anchor = (ext: Extent, size: number, angle: number, alongLength: boolean): number => {
+    const anchor = (ext: Extent, size: number, angle: number): number => {
         const sensorProj = ox * Math.cos(angle) + oy * Math.sin(angle);
-        if (hint && Number.isFinite(hint[0]) && Number.isFinite(hint[1])) {
-            const hintProj = hint[0] * Math.cos(angle) + hint[1] * Math.sin(angle);
-            const span = ext.max - ext.min;
-            // points narrower than the box: all of them inside, the center as close to the hint as possible
-            if (span < size && alongLength) return clamp(hintProj, ext.max - size / 2, ext.min + size / 2);
-            // points much wider than the box (merged with a neighbour): the box inside them, closest to the hint
-            if (span > size * 1.25) return clamp(hintProj, ext.min + size / 2, ext.max - size / 2);
-        }
         if (ext.max - ext.min >= size) return (ext.min + ext.max) / 2;
         if (sensorProj <= ext.min) return ext.min + size / 2;
         if (sensorProj >= ext.max) return ext.max - size / 2;
         return (ext.min + ext.max) / 2;
     };
-    const c1 = anchor(e1, dims.length, yaw, true);
-    const c2 = anchor(e2, dims.width, yaw + HALF_PI, false);
+    const c1 = anchor(e1, dims.length, yaw);
+    const c2 = anchor(e2, dims.width, yaw + HALF_PI);
     const cosY = Math.cos(yaw); const sinY = Math.sin(yaw);
     const center: [number, number, number] = [
         c1 * cosY - c2 * sinY,
@@ -984,9 +958,6 @@ export function estimateCuboid(
         const result = estimateCuboidCore(positions, seedIndex, swap(prior), {
             ...userParams,
             dimensionRange: range ? { min: swap(range.min), max: swap(range.max) } : range,
-            // the long side is estimated as "length": the hint (yaw of the class length) turns with it
-            ...(typeof userParams.lengthAxisHint === 'number' ?
-                { lengthAxisHint: userParams.lengthAxisHint - HALF_PI } : {}),
         });
         result.dimensions = swap(result.dimensions);
         if (result.yawDefined) result.yaw = normalizeHalfTurn(result.yaw + HALF_PI);
@@ -1166,365 +1137,19 @@ export function applyHeadingConvention(
     return turned;
 }
 
-// ---------------------------------------------------------------------------------------------
-// N1-01C F1: refit an existing cuboid (drawn by hand, by auto cuboid or from a detector box).
-// The object points are looked for inside the cuboid footprint (enlarged by `pad`), the estimation is the
-// one of a click on these points, and the heading of the previous cuboid is kept when the new yaw is only
-// known modulo 180° (the annotator may already have set the front of the object).
-
-export interface RefitOptions {
-    // footprint enlargement (m) when looking for the object points: the previous box may be misplaced
-    pad: number;
-    // footprint enlargement relative to the box length / width (the larger of the two enlargements is used)
-    relativePad: number;
-    // vertical enlargement (m) of the previous box when looking for the object points
-    zPad: number;
-    // the ground is kept for the ground estimate: points down to this depth (m) below the box
-    groundDepth: number;
-    // width (m) of the ring around the enlarged box whose ground points are kept
-    groundRing: number;
-    // in the ring, points up to this height (m) above the ring ground are ground points
-    groundBand: number;
-    // yaw error (rad) of the previous box that the crop tolerates: the ends of a long box move sideways
-    yawTolerance: number;
-    // size of the refitted box: the class prior (as a click), or the size of the previous box
-    sizeFrom: 'prior' | 'box';
-}
-
-export const DEFAULT_REFIT_OPTIONS: RefitOptions = {
-    pad: 1.0, relativePad: 0.2, zPad: 0.5, groundDepth: 1.0, groundRing: 3.0, groundBand: 0.2,
-    yawTolerance: (15 * Math.PI) / 180,
-    sizeFrom: 'prior',
-};
-
-/**
- * Points the refit sees: every point of the enlarged previous box, and only the ground points of a wider ring
- * around it (for the ground estimate; the ground under an object is hidden by the object). The refit can
- * neither move to a neighbouring object nor grow over it.
- */
-export function cropToBox(
-    positions: ArrayLike<number>,
-    box: ArrayLike<number>,
-    options: Partial<RefitOptions> = {},
-): Float32Array {
-    const opts = { ...DEFAULT_REFIT_OPTIONS, ...options };
-    const [cx, cy, cz, , , yaw] = [box[0], box[1], box[2], box[3], box[4], box[5]];
-    const length = Math.abs(box[6]); const width = Math.abs(box[7]); const height = Math.abs(box[8]);
-    if (![cx, cy, cz, yaw, length, width, height].every(Number.isFinite)) return new Float32Array();
-    const turn = Math.sin(Math.abs(opts.yawTolerance));
-    const halfL = length / 2 + Math.max(opts.pad, opts.relativePad * length) + (width / 2) * turn;
-    const halfW = width / 2 + Math.max(opts.pad, opts.relativePad * width) + (length / 2) * turn;
-    const ring = opts.groundRing;
-    const zLow = cz - height / 2 - opts.groundDepth;
-    const zHigh = cz + height / 2 + opts.zPad;
-    const c = Math.cos(yaw); const s = Math.sin(yaw);
-    const inBox: number[] = [];
-    const inRing: number[] = [];
-    const ringZ: number[] = [];
-    for (let i = 0; i + 2 < positions.length; i += 3) {
-        const x = positions[i]; const y = positions[i + 1]; const z = positions[i + 2];
-        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || z < zLow || z > zHigh) continue;
-        const dx = x - cx; const dy = y - cy;
-        const u = Math.abs(dx * c + dy * s); const v = Math.abs(-dx * s + dy * c);
-        if (u <= halfL && v <= halfW) {
-            inBox.push(x, y, z);
-        } else if (u <= halfL + ring && v <= halfW + ring) {
-            inRing.push(x, y, z);
-            ringZ.push(z);
-        }
-    }
-    // ground of the ring: its low z percentile; only the points near it are kept
-    const out = inBox;
-    if (ringZ.length) {
-        const ground = percentile(Float64Array.from(ringZ).sort(), 0.05);
-        for (let k = 0; k < ringZ.length; k++) {
-            if (ringZ[k] <= ground + opts.groundBand) out.push(inRing[k * 3], inRing[k * 3 + 1], inRing[k * 3 + 2]);
-        }
-    }
-    return Float32Array.from(out);
-}
-
-/**
- * Index of the point used as the click of a refit, or -1 if the previous box holds no object point:
- * among the non-ground points inside the enlarged box, the one closest (XY) to the box center.
- * @param box CVAT cuboid points [cx, cy, cz, rx, ry, rz, length, width, height, ...]
- */
-export function refitSeedIndex(
-    positions: ArrayLike<number>,
-    box: ArrayLike<number>,
-    groundTolerance = DEFAULT_AUTO_CUBOID_PARAMS.groundTolerance,
-    options: Partial<RefitOptions> = {},
-): number {
-    return refitSeedCandidates(positions, box, groundTolerance, options)[0] ?? -1;
-}
-
-// non-ground points inside the enlarged box, closest (XY) to the box center first
-export function refitSeedCandidates(
-    positions: ArrayLike<number>,
-    box: ArrayLike<number>,
-    groundTolerance = DEFAULT_AUTO_CUBOID_PARAMS.groundTolerance,
-    options: Partial<RefitOptions> = {},
-): number[] {
-    const { pad, zPad } = { ...DEFAULT_REFIT_OPTIONS, ...options };
-    const [cx, cy, cz] = [box[0], box[1], box[2]];
-    const yaw = box[5];
-    const halfL = Math.abs(box[6]) / 2 + pad;
-    const halfW = Math.abs(box[7]) / 2 + pad;
-    const halfH = Math.abs(box[8]) / 2;
-    if (![cx, cy, cz, yaw, halfL, halfW, halfH].every(Number.isFinite)) return [];
-    const c = Math.cos(yaw); const s = Math.sin(yaw);
-    const count = Math.floor(positions.length / 3);
-
-    // points of the enlarged footprint; their low z percentile is the local ground (as in estimateCuboid)
-    const inside: number[] = [];
-    const zs: number[] = [];
-    for (let i = 0; i < count; i++) {
-        const x = positions[i * 3]; const y = positions[i * 3 + 1]; const z = positions[i * 3 + 2];
-        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
-        const dx = x - cx; const dy = y - cy;
-        const u = dx * c + dy * s;
-        const v = -dx * s + dy * c;
-        if (Math.abs(u) <= halfL && Math.abs(v) <= halfW && Math.abs(z - cz) <= halfH + zPad) {
-            inside.push(i);
-            zs.push(z);
-        }
-    }
-    if (!inside.length) return [];
-    const sortedZ = Float64Array.from(zs).sort();
-    const zLow = percentile(sortedZ, 0.05);
-    let groundBand = 0;
-    for (const z of zs) if (Math.abs(z - zLow) <= 0.2) groundBand++;
-    const zMin = groundBand >= 10 ? zLow + groundTolerance : -Infinity;
-
-    const kept: { i: number; d: number }[] = [];
-    for (let k = 0; k < inside.length; k++) {
-        if (zs[k] <= zMin) continue;
-        const i = inside[k];
-        kept.push({ i, d: Math.hypot(positions[i * 3] - cx, positions[i * 3 + 1] - cy) });
-    }
-    return kept.sort((a, b) => a.d - b.d).map((item) => item.i);
-}
-
-/**
- * Keeps the heading of the previous cuboid: if the new yaw is defined only modulo 180° (geometric estimate),
- * the proposal is turned by 180° when that brings it closer to the previous yaw. Without a defined yaw
- * (too few points, near-square class), the previous yaw is kept (same footprint center).
- */
-export function alignToPreviousYaw(result: AutoCuboidResult, previousYaw: number): AutoCuboidResult {
-    if (!result.points || !result.center || !Number.isFinite(previousYaw)) return result;
-    if (!result.yawDefined) {
-        // no yaw from the points (too few, or a near-square class such as pedestrian): the previous one stays
-        return withYaw(result, normalizeFullTurn(previousYaw), false);
-    }
-    const flipped = normalizeFullTurn(result.yaw + Math.PI);
-    const keep = angularDistance(result.yaw, previousYaw, 2 * Math.PI) <=
-        angularDistance(flipped, previousYaw, 2 * Math.PI);
-    return keep ? result : rotateProposal(result, 2);
-}
-
-/**
- * Refit of a cuboid: the estimation of a click on the object points found inside the previous box,
- * with the heading convention applied and the previous heading kept (see alignToPreviousYaw).
- * status 'no_point' (points null) when the previous box holds no object point.
- */
-export function refitCuboid(
-    positions: ArrayLike<number>,
-    box: ArrayLike<number>,
-    prior: AutoCuboidDimensions,
-    userParams: Partial<AutoCuboidParams> = {},
-    heading: Partial<AutoCuboidHeadingConvention> = {},
-    options: Partial<RefitOptions> = {},
-): AutoCuboidResult {
-    const groundTolerance = userParams.groundTolerance ?? DEFAULT_AUTO_CUBOID_PARAMS.groundTolerance;
-    const opts = { ...DEFAULT_REFIT_OPTIONS, ...options };
-    const boxSize = { length: Math.abs(box[6]), width: Math.abs(box[7]), height: Math.abs(box[8]) };
-    const size = opts.sizeFrom === 'box' && Object.values(boxSize).every((v) => Number.isFinite(v) && v > 0) ?
-        boxSize : prior;
-    const cropped = cropToBox(positions, box, opts);
-    // seeds: inside the previous box with the absolute pad only (the relative pad is for the object extent)
-    const candidates = refitSeedCandidates(cropped, box, groundTolerance, opts);
-    // a few seeds spread over the points of the box (closest to the center, then further): the estimation
-    // from a single point of a sparse face can be wrong; the best one is kept (confidence, then the
-    // closest to the previous box, which the annotator placed roughly right)
-    const seeds = candidates.length ?
-        [...new Set([0, 1 / 3, 2 / 3].map((f) => candidates[Math.floor(f * candidates.length)]))] : [-1];
-    const confidenceRank: Record<string, number> = { high: 3, medium: 2, low: 1 };
-    let estimated: AutoCuboidResult | null = null;
-    let bestScore = -Infinity;
-    for (const seed of seeds) {
-        const result: AutoCuboidResult = {
-            ...estimateCuboid(cropped, seed, size, {
-                ...userParams,
-                lengthAxisHint: box[5],
-                centerHint: [box[0], box[1]],
-                // the size of the previous box is kept as it is
-                ...(size === prior ? {} : { sizeMode: 'prior' as const }),
-            }),
-            source: 'geometric',
-        };
-        const score = !result.points || !result.center ? -Infinity :
-            10 * (confidenceRank[result.confidence] ?? 0) -
-            Math.hypot(result.center[0] - box[0], result.center[1] - box[1]) -
-            2 * (result.yawDefined ? angularDistance(result.yaw, box[5], Math.PI) : 0);
-        if (!estimated || score > bestScore) {
-            estimated = result;
-            bestScore = score;
-        }
-    }
-    if (!estimated?.points) return estimated as AutoCuboidResult;
-    if (estimated.warnings.includes('few_points')) {
-        // a class-size box at one or two points says nothing about the object: no proposal
-        return { ...estimated, status: 'insufficient_points', points: null, center: null };
-    }
-    const conventional = applyHeadingConvention(estimated, heading);
-    // 'axis' (yaw mod 180°) and 'fixed' (yaw 0) classes: the convention decides, not the previous box
-    const mode = heading.mode ?? DEFAULT_HEADING_CONVENTION.mode;
-    return mode === 'directed' ? alignToPreviousYaw(conventional, box[5]) : conventional;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// N1-01C F2: ground lock. The bottom of a cuboid is put on the local ground next to it.
-// The ground under an object is hidden by the object, so it is measured on a close ring around the footprint:
-// the most frequent height (histogram peak, 5 cm bins) among the lower half of the ring points, refined by the
-// mean of the points within ±groundBand of the peak. The ground is reliable only with enough points at that height
-// (sparse ring = far objects, occlusion: the peak may be a car body or a wall); otherwise nothing is changed.
-
-export interface GroundLockOptions {
-    // ring around the footprint (m, distance outside the footprint)
-    ringInner: number;
-    ringOuter: number;
-    // points within this height (m) of the peak are ground points
-    groundBand: number;
-    // minimum number of ground points for a reliable ground
-    minSupport: number;
-    // the cuboid is not moved by more than this (m): a larger change is most likely a wrong ground
-    maxShift: number;
-    // cuboids tilted by more than this (rad, roll or pitch) are not changed
-    maxTilt: number;
-}
-
-// minSupport 10: on nuScenes mini (n1-01c/results/ground_nuscenes_mini.md) the best of 10 / 30 / 60 for proposals
-export const DEFAULT_GROUND_LOCK_OPTIONS: GroundLockOptions = {
-    ringInner: 0.2, ringOuter: 1.5, groundBand: 0.1, minSupport: 10, maxShift: 1.0, maxTilt: (5 * Math.PI) / 180,
-};
-
-export type GroundLockReason = 'applied' | 'unchanged' | 'few_ground_points' | 'too_far' | 'tilted' | 'invalid';
-
-export interface GroundLockResult {
-    // the cuboid points with the bottom on the ground (a copy of the input when not applied)
-    points: number[];
-    applied: boolean;
-    reason: GroundLockReason;
-    groundZ: number | null;
-    // ground points at the peak height, and all points of the ring
-    support: number;
-    ringPoints: number;
-    // change of the center z (m), 0 when not applied
-    dz: number;
-}
-
-export function estimateGroundNearBox(
-    positions: ArrayLike<number>,
-    box: ArrayLike<number>,
-    options: Partial<GroundLockOptions> = {},
-): { groundZ: number | null; support: number; ringPoints: number } {
-    const opts = { ...DEFAULT_GROUND_LOCK_OPTIONS, ...options };
-    const [cx, cy, cz] = [box[0], box[1], box[2]];
-    const yaw = box[5];
-    const [length, width, height] = [box[6], box[7], box[8]];
-    const cos = Math.cos(-yaw); const sin = Math.sin(-yaw);
-    const reach = Math.hypot(length, width) / 2 + opts.ringOuter;
-    // the ground is searched from 2 m below the bottom to 0.5 m above the top of the cuboid
-    const zLow = cz - height / 2 - 2.0;
-    const zHigh = cz + height / 2 + 0.5;
-    const ring: number[] = [];
-    const count = Math.floor(positions.length / 3);
-    for (let i = 0; i < count; i++) {
-        const dx = positions[i * 3] - cx; const dy = positions[i * 3 + 1] - cy; const z = positions[i * 3 + 2];
-        if (Math.abs(dx) > reach || Math.abs(dy) > reach || !(z >= zLow && z <= zHigh)) continue;
-        const lx = Math.abs(dx * cos - dy * sin) - length / 2;
-        const ly = Math.abs(dx * sin + dy * cos) - width / 2;
-        const outside = Math.hypot(Math.max(0, lx), Math.max(0, ly));
-        if (outside > opts.ringInner && outside <= opts.ringOuter) ring.push(z);
-    }
-    if (ring.length < 3) return { groundZ: null, support: 0, ringPoints: ring.length };
-    ring.sort((a, b) => a - b);
-    const lowest = ring[0];
-    const half = ring[Math.floor((ring.length - 1) / 2)];
-    const bins = new Map<number, number>();
-    for (const z of ring) {
-        if (z > half) break;
-        const b = Math.floor((z - lowest) / 0.05);
-        bins.set(b, (bins.get(b) ?? 0) + 1);
-    }
-    let peakBin = 0; let peakCount = -1;
-    for (const b of [...bins.keys()].sort((a, c) => a - c)) {
-        const v = (bins.get(b - 1) ?? 0) + (bins.get(b) ?? 0) + (bins.get(b + 1) ?? 0);
-        if (v > peakCount) { peakCount = v; peakBin = b; }
-    }
-    const peak = lowest + (peakBin + 0.5) * 0.05;
-    let sum = 0; let support = 0;
-    for (const z of ring) {
-        if (Math.abs(z - peak) <= opts.groundBand) { sum += z; support++; }
-    }
-    return { groundZ: support ? sum / support : null, support, ringPoints: ring.length };
-}
-
-// the cuboid with its bottom on the ground next to it (center z = ground + height / 2), x, y, size and yaw kept
-export function groundLockCuboid(
-    positions: ArrayLike<number>,
-    box: ArrayLike<number>,
-    options: Partial<GroundLockOptions> = {},
-): GroundLockResult {
-    const opts = { ...DEFAULT_GROUND_LOCK_OPTIONS, ...options };
-    const points = Array.from(box);
-    const result = (reason: GroundLockReason, extra: Partial<GroundLockResult> = {}): GroundLockResult => ({
-        points, applied: false, reason, groundZ: null, support: 0, ringPoints: 0, dz: 0, ...extra,
-    });
-    if (points.length < 9 || points.slice(0, 9).some((v) => !Number.isFinite(v)) || points[8] <= 0) {
-        return result('invalid');
-    }
-    if (Math.abs(points[3]) > opts.maxTilt || Math.abs(points[4]) > opts.maxTilt) return result('tilted');
-    const ground = estimateGroundNearBox(positions, points, opts);
-    const info = { groundZ: ground.groundZ, support: ground.support, ringPoints: ground.ringPoints };
-    if (ground.groundZ === null || ground.support < opts.minSupport) return result('few_ground_points', info);
-    const z = ground.groundZ + points[8] / 2;
-    const dz = z - points[2];
-    if (Math.abs(dz) > opts.maxShift) return result('too_far', info);
-    if (Math.abs(dz) < 0.005) return result('unchanged', info);
-    const moved = [...points];
-    moved[2] = z;
-    return { ...info, points: moved, applied: true, reason: 'applied', dz };
-}
-
-// a proposal with its bottom on the ground next to it (F2, ground lock of proposals); the proposal is kept when
-// the ground is not reliable, with the reason in result.groundLock
-export function groundLockProposal(
-    positions: ArrayLike<number>,
-    result: AutoCuboidResult,
-    options: Partial<GroundLockOptions> = {},
-): AutoCuboidResult {
-    if (!result.points) return result;
-    const lock = groundLockCuboid(positions, result.points, options);
-    const groundLock = {
-        applied: lock.applied, reason: lock.reason, dz: lock.dz, groundZ: lock.groundZ, support: lock.support,
-    };
-    if (!lock.applied) return { ...result, groundLock };
-    const points = [...result.points];
-    points[2] = lock.points[2];
-    const center: [number, number, number] | null = result.center ?
-        [result.center[0], result.center[1], lock.points[2]] : null;
-    return { ...result, points, center, groundLock };
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // N1-01C F9: the detector boxes of a frame proposed one by one. Selection: score, range from the sensor, a class
 // the job can label, and no cuboid already on the object (its center in an existing footprint + margin, or within
 // minDistance of an existing center). Nearest first. On nuScenes mini_val (n1-01c/results/batch_minival_s10.md):
 // score >= 0.5 within 30 m: 92% of the boxes are worth accepting, 96% of the objects (>= 5 points) get one.
+// Car and truck from 0.4 (n1-01c/results/policy_minival_s10.md): +1.2 points of objects found for 0.65 more
+// wrong box per frame (an Esc). Merging close boxes of the same class was measured and rejected: it drops real
+// neighbours (pedestrians side by side) more often than duplicates.
 
 export interface BatchSelectionOptions {
     minScore: number;
+    // per detector class, instead of minScore
+    minScoreByClass: Record<string, number>;
     maxRange: number;
     sensorOrigin: [number, number];
     margin: number;
@@ -1532,7 +1157,8 @@ export interface BatchSelectionOptions {
 }
 
 export const DEFAULT_BATCH_SELECTION: BatchSelectionOptions = {
-    minScore: 0.5, maxRange: 30, sensorOrigin: [0, 0], margin: 0.5, minDistance: 1.0,
+    minScore: 0.5, minScoreByClass: { car: 0.4, truck: 0.4 }, maxRange: 30, sensorOrigin: [0, 0], margin: 0.5,
+    minDistance: 1.0,
 };
 
 export interface BatchSelection {
@@ -1557,7 +1183,7 @@ export function selectBatchDetections(
     });
     const selected: AutoCuboidDetection[] = [];
     for (const d of detections) {
-        if (!(d.score >= opts.minScore)) { skipped.lowScore++; continue; }
+        if (!(d.score >= (opts.minScoreByClass[d.label] ?? opts.minScore))) { skipped.lowScore++; continue; }
         if (Math.hypot(d.x - ox, d.y - oy) > opts.maxRange) { skipped.farAway++; continue; }
         if (!hasLabel(d.label)) { skipped.noLabel++; continue; }
         if (covered(d)) { skipped.annotated++; continue; }
@@ -1565,4 +1191,223 @@ export function selectBatchDetections(
     }
     selected.sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy));
     return { selected, skipped };
+}
+
+// N1-01C F-3: the detector box that matches an existing cuboid (U on a selected cuboid): score >= scoreThreshold,
+// overlapping it in bird's-eye view (IoU >= minIoU) or containing its center (footprint + margin).
+// Same class first, then the largest overlap. null: no detector box on this object (the cuboid is kept).
+
+export interface CuboidMatchOptions {
+    scoreThreshold: number;
+    minIoU: number;
+    margin: number;
+}
+
+export const DEFAULT_CUBOID_MATCH: CuboidMatchOptions = { scoreThreshold: 0.3, minIoU: 0.1, margin: 0.3 };
+
+function footprintCorners(x: number, y: number, yaw: number, l: number, w: number): [number, number][] {
+    const c = Math.cos(yaw); const s = Math.sin(yaw);
+    return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => [
+        x + ((a * l) / 2) * c - ((b * w) / 2) * s,
+        y + ((a * l) / 2) * s + ((b * w) / 2) * c,
+    ] as [number, number]);
+}
+
+function polygonArea(poly: [number, number][]): number {
+    let a = 0;
+    for (let i = 0; i < poly.length; i++) {
+        const [x1, y1] = poly[i]; const [x2, y2] = poly[(i + 1) % poly.length];
+        a += x1 * y2 - x2 * y1;
+    }
+    return Math.abs(a) / 2;
+}
+
+// bird's-eye IoU of two oriented boxes {x, y, yaw, l, w} (convex polygon clipping)
+export function bevIoU(
+    a: { x: number; y: number; yaw: number; l: number; w: number },
+    b: { x: number; y: number; yaw: number; l: number; w: number },
+): number {
+    let out = footprintCorners(a.x, a.y, a.yaw, a.l, a.w);
+    const clipper = footprintCorners(b.x, b.y, b.yaw, b.l, b.w);
+    for (let i = 0; i < clipper.length && out.length; i++) {
+        const [ax, ay] = clipper[i]; const [bx, by] = clipper[(i + 1) % clipper.length];
+        const side = ([px, py]: [number, number]): number => (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+        const input = out; out = [];
+        for (let k = 0; k < input.length; k++) {
+            const p = input[k]; const q = input[(k + 1) % input.length];
+            const sp = side(p); const sq = side(q);
+            if (sp >= 0) out.push(p);
+            if ((sp >= 0) !== (sq >= 0)) {
+                const t = sp / (sp - sq);
+                out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
+            }
+        }
+    }
+    const inter = out.length ? polygonArea(out) : 0;
+    const union = a.l * a.w + b.l * b.w - inter;
+    return union > 0 ? inter / union : 0;
+}
+
+export function matchDetectionToCuboid(
+    detections: AutoCuboidDetection[], cuboid: ArrayLike<number>, labelName?: string,
+    options: Partial<CuboidMatchOptions> = {},
+): { detection: AutoCuboidDetection; iou: number } | null {
+    const opts = { ...DEFAULT_CUBOID_MATCH, ...options };
+    const box = { x: cuboid[0], y: cuboid[1], yaw: cuboid[5], l: cuboid[6], w: cuboid[7] };
+    let best: { detection: AutoCuboidDetection; iou: number } | null = null;
+    let bestKey = -Infinity;
+    for (const det of detections) {
+        if (!(det.score >= opts.scoreThreshold)) continue;
+        const iou = bevIoU(box, det);
+        const dx = box.x - det.x; const dy = box.y - det.y;
+        const lx = dx * Math.cos(det.yaw) + dy * Math.sin(det.yaw);
+        const ly = -dx * Math.sin(det.yaw) + dy * Math.cos(det.yaw);
+        const containsCenter = Math.abs(lx) <= det.l / 2 + opts.margin && Math.abs(ly) <= det.w / 2 + opts.margin;
+        if (iou < opts.minIoU && !containsCenter) continue;
+        const key = (sameClass(labelName, det.label) ? 10 : 0) + iou;
+        if (key > bestKey) { best = { detection: det, iou }; bestKey = key; }
+    }
+    return best;
+}
+
+// N1-01C F-6: motion of the sensor between two frames of a sequence, estimated from the detector boxes of both
+// frames (no ego pose needed): p_next = R(angle) p_prev + (tx, ty) in bird's-eye view. Hypotheses from one pair of
+// boxes of the same class with a defined heading (rotation = heading difference modulo 180°, translation from the
+// centers); the hypothesis matching most boxes (same class, center within inlierDistance) wins (RANSAC, all pairs),
+// then a least-squares fit on its matches. Moving objects do not match and are left out. null: too few matches.
+
+export interface FrameMotion {
+    angle: number;
+    tx: number;
+    ty: number;
+    inliers: number;
+}
+
+export interface FrameMotionOptions {
+    minScore: number;
+    maxAngle: number;
+    maxShift: number;
+    inlierDistance: number;
+    minInliers: number;
+    orientedClasses: string[];
+}
+
+export const DEFAULT_FRAME_MOTION: FrameMotionOptions = {
+    minScore: 0.3,
+    // frames of a CVAT task can be seconds apart (nuScenes task: 4-5 key frames, 2-2.5 s, up to ~20 m and 40°);
+    // a 15 m / 30° range left a third of those pairs without estimate and some wrong (n1-01c propagation_*_step4)
+    maxAngle: (60 * Math.PI) / 180,
+    maxShift: 40,
+    inlierDistance: 0.6,
+    // fewer matched boxes (sparse or fast-moving scenes): no estimate rather than a wrong one (nuScenes: 74 of 79 pairs)
+    minInliers: 10,
+    orientedClasses: ['car', 'truck', 'bus', 'trailer', 'construction_vehicle', 'barrier'],
+};
+
+export function applyFrameMotion(m: FrameMotion, x: number, y: number, yaw: number): [number, number, number] {
+    const c = Math.cos(m.angle); const s = Math.sin(m.angle);
+    // the heading keeps its direction (full turn), not only its axis
+    return [c * x - s * y + m.tx, s * x + c * y + m.ty, Math.atan2(Math.sin(yaw + m.angle), Math.cos(yaw + m.angle))];
+}
+
+export function estimateFrameMotion(
+    prev: AutoCuboidDetection[], next: AutoCuboidDetection[], options: Partial<FrameMotionOptions> = {},
+): FrameMotion | null {
+    const opts = { ...DEFAULT_FRAME_MOTION, ...options };
+    const a = prev.filter((d) => d.score >= opts.minScore);
+    const b = next.filter((d) => d.score >= opts.minScore);
+    const matchesOf = (angle: number, tx: number, ty: number): [AutoCuboidDetection, AutoCuboidDetection][] => {
+        const c = Math.cos(angle); const s = Math.sin(angle);
+        const used = new Set<AutoCuboidDetection>();
+        const out: [AutoCuboidDetection, AutoCuboidDetection][] = [];
+        for (const p of a) {
+            const x = c * p.x - s * p.y + tx; const y = s * p.x + c * p.y + ty;
+            let best: AutoCuboidDetection | null = null; let bd = opts.inlierDistance;
+            for (const q of b) {
+                if (q.label !== p.label || used.has(q)) continue;
+                const d = Math.hypot(q.x - x, q.y - y);
+                if (d <= bd) { bd = d; best = q; }
+            }
+            if (best) { used.add(best); out.push([p, best]); }
+        }
+        return out;
+    };
+    let bestMatches: [AutoCuboidDetection, AutoCuboidDetection][] = [];
+    for (const p of a) {
+        if (!opts.orientedClasses.includes(p.label)) continue;
+        for (const q of b) {
+            if (q.label !== p.label) continue;
+            const angle = normalizeHalfTurn(q.yaw - p.yaw);
+            if (Math.abs(angle) > opts.maxAngle) continue;
+            const c = Math.cos(angle); const s = Math.sin(angle);
+            const tx = q.x - (c * p.x - s * p.y); const ty = q.y - (s * p.x + c * p.y);
+            if (Math.hypot(tx, ty) > opts.maxShift) continue;
+            const matches = matchesOf(angle, tx, ty);
+            if (matches.length > bestMatches.length) bestMatches = matches;
+        }
+    }
+    if (bestMatches.length < opts.minInliers) return null;
+    // least squares (2D Procrustes) on the matches, twice (the refined motion may match a few more boxes)
+    let motion: FrameMotion | null = null;
+    for (let round = 0; round < 2; round++) {
+        const n = bestMatches.length;
+        let ax = 0; let ay = 0; let bx = 0; let by = 0;
+        for (const [p, q] of bestMatches) { ax += p.x; ay += p.y; bx += q.x; by += q.y; }
+        ax /= n; ay /= n; bx /= n; by /= n;
+        let sxx = 0; let sxy = 0;
+        for (const [p, q] of bestMatches) {
+            const px = p.x - ax; const py = p.y - ay; const qx = q.x - bx; const qy = q.y - by;
+            sxx += px * qx + py * qy;
+            sxy += px * qy - py * qx;
+        }
+        const angle = Math.atan2(sxy, sxx);
+        const c = Math.cos(angle); const s = Math.sin(angle);
+        motion = { angle, tx: bx - (c * ax - s * ay), ty: by - (s * ax + c * ay), inliers: n };
+        const again = matchesOf(motion.angle, motion.tx, motion.ty);
+        if (again.length < bestMatches.length) break;
+        bestMatches = again;
+        motion.inliers = again.length;
+    }
+    return motion;
+}
+
+// N1-01C F-6a: the headings of the detector boxes of a frame made to agree with the cuboids of the previous frame
+// (the annotator's decision, front / back included). The previous cuboids are moved by the motion of the sensor
+// (estimateFrameMotion); a detector box overlapping a moved cuboid of the same class (matchDetectionToCuboid, the
+// other way round) is turned by 180° when its heading is more than 90° from it. Only for classes with a directed
+// heading. The cuboid yaw is in the CVAT convention (front axis), the detections in the detector convention.
+// nuScenes mini_val (n1-01c/results/propagation_minival_s10.md): the 56 vehicle boxes facing the wrong way (4.6%)
+// are all turned, no right box is turned.
+
+// classes measured on nuScenes: vehicles only. Pedestrians turn between frames: as many right headings broken as
+// flipped ones fixed (2 s apart: 14 fixed, 9 broken)
+export const HEADING_FROM_PREVIOUS_CLASSES = ['car', 'truck', 'bus'];
+
+export interface PreviousCuboid {
+    points: ArrayLike<number>;
+    className: string;
+}
+
+export function alignHeadingsToPrevious(
+    detections: AutoCuboidDetection[], previous: PreviousCuboid[], motion: FrameMotion,
+    isDirected: (className: string) => boolean, frontAxis = 0,
+): { detections: AutoCuboidDetection[]; matched: boolean[]; turned: boolean[] } {
+    const moved = previous.map((cuboid) => {
+        const p = cuboid.points;
+        const [x, y, yaw] = applyFrameMotion(motion, p[0], p[1], p[5] + (frontAxis * Math.PI) / 2);
+        return { x, y, z: p[2], yaw, l: p[6], w: p[7], h: p[8], score: 1, label: cuboid.className };
+    });
+    const matched: boolean[] = []; const turned: boolean[] = [];
+    const out = detections.map((det) => {
+        if (!isDirected(det.label)) { matched.push(false); turned.push(false); return det; }
+        const m = matchDetectionToCuboid(
+            moved.filter((c) => c.label === det.label), [det.x, det.y, det.z, 0, 0, det.yaw, det.l, det.w, det.h],
+            det.label, { scoreThreshold: 0 },
+        );
+        matched.push(!!m);
+        const turn = !!m && angularDistance(det.yaw, m.detection.yaw, 2 * Math.PI) > Math.PI / 2;
+        turned.push(turn);
+        return turn ? { ...det, yaw: Math.atan2(Math.sin(det.yaw + Math.PI), Math.cos(det.yaw + Math.PI)) } : det;
+    });
+    return { detections: out, matched, turned };
 }

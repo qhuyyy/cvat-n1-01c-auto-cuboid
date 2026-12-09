@@ -2,9 +2,12 @@
 // detector outputs, GT objects of car / truck / bus / pedestrian within --max-range m with >= --min-points
 // LiDAR points in the GT box):
 //   click          the default auto cuboid click (geometric estimate, class prior size, heading 'directed');
-//                  the estimator is the same as before F1 (F1 sped it up with identical results)
-//   click_ground   the same click with the F2 ground lock
+//                  (the estimator speed-up of F1 is kept: identical results, faster)
 //   click_detector the click with "Use 3D detector" (detection under the click, score >= 0.3, else geometric)
+//   click_u        F-3: the click (detector off) then U: the cuboid replaced by the matching detector box
+//                  (matchDetectionToCuboid, score >= 0.3), kept when there is none
+//   rough / rough_u a rough box drawn by hand, simulated (GT + center offset up to 0.5 m per axis, yaw up to
+//                  15°, size x 0.8-1.2, seeded), and the same box after U
 //   review         F9 Review detections: detector boxes with score >= --score within --max-range m, matched to the
 //                  GT (same class, center <= 2 m, greedy by score); an object without a matched box has no cuboid
 // The click is simulated as in eval_offline.mjs: the object point nearest (XY) to the GT center.
@@ -18,7 +21,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-    estimateCuboid, angularDistance, pickDetection, proposeFromDetection, applyHeadingConvention, groundLockProposal,
+    estimateCuboid, angularDistance, pickDetection, proposeFromDetection, applyHeadingConvention,
+    matchDetectionToCuboid,
 } from '../../cvat-canvas3d/src/typescript/autoCuboid.ts';
 import { DIMENSION_PRIOR_PROFILES, canonicalClassName } from '../../cvat-ui/src/utils/auto-cuboid-priors.ts';
 
@@ -101,7 +105,16 @@ const rangeOf = (o) => Math.hypot(o.x ?? o.cx, o.y ?? o.cy);
 const manifest = JSON.parse(fs.readFileSync(args.frames, 'utf8'));
 const det = JSON.parse(fs.readFileSync(args.detections, 'utf8'));
 const frames = manifest.frames.filter((f) => det.detections[f.sample_token]);
-const methods = ['click', 'click_ground', 'click_detector', 'review'];
+const methods = ['click', 'click_detector', 'click_u', 'rough', 'rough_u', 'review'];
+let seedState = 12345;
+const rand = () => { seedState = (seedState * 1103515245 + 12345) % 2147483648; return seedState / 2147483648; };
+const uni = (a) => (rand() * 2 - 1) * a;
+// U: the cuboid replaced by the matching detector box (heading convention as the click), else kept
+const applyU = (box, frameDets, cls) => {
+    if (!box) return null;
+    const m = matchDetectionToCuboid(frameDets, [box.x, box.y, box.z, 0, 0, box.yaw, box.l, box.w, box.h], cls);
+    return m ? toBox(applyHeadingConvention(proposeFromDetection(m.detection, null, cls), { mode: 'directed' })) : box;
+};
 const records = Object.fromEntries(methods.map((m) => [m, []]));
 const toBox = (r) => (r?.points ? {
     x: r.points[0], y: r.points[1], z: r.points[2], yaw: r.points[5], l: r.points[6], w: r.points[7], h: r.points[8],
@@ -143,16 +156,23 @@ for (const frame of frames) {
                 if (d < bd) { bd = d; seed = i; }
             }
         }
-        const boxes = { click: null, click_ground: null, click_detector: null, review: review.get(g) ?? null };
+        const rough = {
+            x: g.cx + uni(0.5), y: g.cy + uni(0.5), z: g.cz + uni(0.2), yaw: g.yaw + uni(15 / DEG),
+            l: g.l * (1 + uni(0.2)), w: g.w * (1 + uni(0.2)), h: g.h * (1 + uni(0.2)),
+        };
+        const boxes = {
+            click: null, click_detector: null, click_u: null, rough, rough_u: applyU(rough, frameDets, g.cls),
+            review: review.get(g) ?? null,
+        };
         if (seed >= 0) {
             const geo = applyHeadingConvention(estimateCuboid(pos, seed, priors[g.cls].mean, {
                 sizeMode: 'prior', dimensionRange: priors[g.cls].range,
             }), { mode: 'directed' });
             boxes.click = toBox(geo);
-            boxes.click_ground = toBox(groundLockProposal(pos, geo));
             const d = pickDetection(frameDets, pos[seed * 3], pos[seed * 3 + 1], g.cls, { scoreThreshold: 0.3 });
             boxes.click_detector = d ?
                 toBox(applyHeadingConvention(proposeFromDetection(d, null, g.cls), { mode: 'directed' })) : boxes.click;
+            boxes.click_u = applyU(boxes.click, frameDets, g.cls);
         }
         for (const m of methods) {
             const p = boxes[m];
@@ -207,9 +227,11 @@ fs.writeFileSync(path.join(outDir, `compare_${tag}.json`), JSON.stringify(summar
 const pc = (x) => (x === null || x === undefined ? '-' : `${(x * 100).toFixed(0)}%`);
 const n2 = (x) => (x === null || x === undefined ? '-' : x.toFixed(2));
 const names = {
-    click: 'Click (default, as before F1)',
-    click_ground: 'Click + ground lock (F2)',
+    click: 'Click (default)',
     click_detector: 'Click + "Use 3D detector"',
+    click_u: 'Click, then U (F-3)',
+    rough: 'Rough box by hand (simulated)',
+    rough_u: 'Rough box, then U (F-3)',
     review: `Review detections (F9, score ≥ ${reviewScore})`,
 };
 const lines = [

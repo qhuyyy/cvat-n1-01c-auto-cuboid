@@ -33,7 +33,7 @@ import { filterApplicableForType } from 'utils/filter-applicable-labels';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { ShortcutScope } from 'utils/enums';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
-import { startAutoCuboid, refitAutoCuboid, startDetectionReview } from 'utils/auto-cuboid-start';
+import { startAutoCuboid, startDetectionReview, snapToDetector } from 'utils/auto-cuboid-start';
 
 interface Props {
     keyMap: KeyMap;
@@ -43,15 +43,16 @@ interface Props {
     labels: Label[];
     jobInstance: any;
     activeLabelID: number | null;
-    activatedStateID: number | null;
     states: any[];
     frame: number;
+    activatedStateID: number | null;
     repeatDrawShape(): void;
     redrawShape(): void;
     pasteShape(): void;
     resetGroup(): void;
     updateActiveControl(activeControl: ActiveControl): void;
     onAutoCuboidStart(labelID: number): void;
+    onCreateAnnotations(states: any[]): Promise<unknown>;
 }
 
 const componentShortcuts: Record<string, KeyMapItem> = {
@@ -76,20 +77,21 @@ const componentShortcuts: Record<string, KeyMapItem> = {
         sequences: ['a'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
     },
-    // N1-01C F1
-    REFIT_CUBOID_STANDARD_3D_CONTROLS: {
-        name: 'Refit cuboid',
-        description: 'Fit the selected cuboid again on the points inside it (auto cuboid settings of its label); ' +
-            'the proposal replaces the cuboid with Enter, Esc keeps the cuboid',
-        sequences: ['u'],
-        scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
-    },
     // N1-01C F9
     REVIEW_DETECTIONS_STANDARD_3D_CONTROLS: {
         name: 'Review detections',
-        description: 'Run the 3D detector on the frame and propose its boxes one by one (score >= 0.5, within 30 m, ' +
-            'not annotated yet): Enter accepts, Esc skips, Y turns 180°',
+        description: 'Run the 3D detector on the frame and propose its boxes one by one (score >= 0.4 car / truck, ' +
+            '0.5 others, within 30 m, not annotated yet): Enter accepts, Esc skips, Shift+Esc goes back, ' +
+            'Y turns 180°',
         sequences: ['shift+a'],
+        scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
+    },
+    // N1-01C F-3
+    SNAP_TO_DETECTOR_STANDARD_3D_CONTROLS: {
+        name: 'Snap cuboid to detector',
+        description: 'Propose the 3D detector box on the selected cuboid as its replacement: ' +
+            'Enter replaces the cuboid (Ctrl+Z undoes), Esc keeps it, Y turns 180°',
+        sequences: ['u'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
     },
     SWITCH_REDRAW_MODE_STANDARD_3D_CONTROLS: {
@@ -143,10 +145,11 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         labels,
         jobInstance,
         activeLabelID,
-        activatedStateID,
         states,
         frame,
+        activatedStateID,
         onAutoCuboidStart,
+        onCreateAnnotations,
         redrawShape,
         repeatDrawShape,
         updateActiveControl,
@@ -193,6 +196,24 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
     const frameRef = useRef(frame);
     frameRef.current = frame;
     const reviewPending = useRef(false);
+    // N1-01C F-3: the detector box as a replacement of the selected cuboid (the canvas shows it, Enter / Esc decide)
+    const snapPending = useRef(false);
+    const handleSnapToDetector = (event: KeyboardEvent | undefined): void => {
+        preventDefault(event);
+        if (activeControl !== ActiveControl.CURSOR || snapPending.current) return;
+        const state = states.find((item: any) => item.clientID === activatedStateID);
+        if (!state || state.shapeType !== 'cuboid') {
+            message.info({ key: 'cvat-auto-cuboid-status', content: 'Snap to detector: select a cuboid first (U)' });
+            return;
+        }
+        const startFrame = frame;
+        snapPending.current = true;
+        snapToDetector(canvasInstance, jobInstance, frame, state, () => frameRef.current === startFrame)
+            .finally(() => {
+                snapPending.current = false;
+            });
+    };
+
     const handleReviewDetections = (event: KeyboardEvent | undefined): void => {
         preventDefault(event);
         if (activeControl === ActiveControl.DRAW_CUBOID) {
@@ -207,23 +228,12 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         reviewPending.current = true;
         startDetectionReview(
             canvasInstance, label.name, jobInstance, frame, states, () => frameRef.current === startFrame,
+            onCreateAnnotations,
         ).then((started) => {
             if (started) onAutoCuboidStart(labelID);
         }).finally(() => {
             reviewPending.current = false;
         });
-    };
-
-    // N1-01C F1: refit of the selected cuboid (the canvas shows the proposal, Enter / Esc decide)
-    const handleRefitCuboid = (event: KeyboardEvent | undefined): void => {
-        preventDefault(event);
-        if (activeControl !== ActiveControl.CURSOR) return;
-        const state = states.find((item: any) => item.clientID === activatedStateID);
-        if (!state || state.shapeType !== 'cuboid') {
-            message.info({ key: 'cvat-auto-cuboid-status', content: 'Refit: select a cuboid first' });
-            return;
-        }
-        refitAutoCuboid(canvasInstance, state.clientID, state.label.name);
     };
 
     const dynamicMergeIconProps =
@@ -319,11 +329,11 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         SWITCH_AUTO_CUBOID_MODE_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
             handleAutoCuboidMode(event);
         },
-        REFIT_CUBOID_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
-            handleRefitCuboid(event);
-        },
         REVIEW_DETECTIONS_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
             handleReviewDetections(event);
+        },
+        SNAP_TO_DETECTOR_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
+            handleSnapToDetector(event);
         },
     } : { ...handlers };
 

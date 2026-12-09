@@ -13,6 +13,7 @@ import {
     repeatDrawShapeAsync,
     resetAnnotationsGroup,
     rememberObject,
+    createAnnotationsAsync,
 } from 'actions/annotation-actions';
 import ControlsSideBarComponent from 'components/annotation-page/standard3D-workspace/controls-side-bar/controls-side-bar';
 import { ActiveControl, CombinedState } from 'reducers';
@@ -26,9 +27,9 @@ interface StateToProps {
     labels: any[];
     jobInstance: any;
     activeLabelID: number | null;
-    activatedStateID: number | null;
     states: any[];
     frame: number;
+    activatedStateID: number | null;
 }
 
 interface DispatchToProps {
@@ -38,6 +39,7 @@ interface DispatchToProps {
     resetGroup(): void;
     updateActiveControl(activeControl: ActiveControl): void;
     onAutoCuboidStart(labelID: number): void;
+    onCreateAnnotations(states: any[]): Promise<unknown>;
 }
 
 function mapStateToProps(state: CombinedState): StateToProps {
@@ -46,7 +48,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
             canvas: { instance: canvasInstance, activeControl },
             job: { labels, instance: jobInstance },
             drawing: { activeLabelID },
-            annotations: { activatedStateID, states },
+            annotations: { states, activatedStateID },
             player: { frame: { number: frame } },
         },
         shortcuts: { keyMap, normalizedKeyMap },
@@ -60,9 +62,9 @@ function mapStateToProps(state: CombinedState): StateToProps {
         labels,
         jobInstance,
         activeLabelID: activeLabelID ?? null,
-        activatedStateID: activatedStateID ?? null,
         states,
         frame,
+        activatedStateID: activatedStateID ?? null,
     };
 }
 
@@ -82,6 +84,9 @@ function dispatchToProps(dispatch: any): DispatchToProps {
         },
         updateActiveControl(activeControl: ActiveControl): void {
             dispatch(updateActiveControlAction(activeControl));
+        },
+        onCreateAnnotations(states: any[]): Promise<unknown> {
+            return dispatch(createAnnotationsAsync(states));
         },
         onAutoCuboidStart(labelID: number): void {
             dispatch(rememberObject({

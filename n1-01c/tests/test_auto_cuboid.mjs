@@ -7,8 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
     estimateCuboid, angularDistance, pickDetection, proposeFromDetection,
-    rotateProposal, turnProposalManually, applyHeadingConvention, refitCuboid, refitSeedIndex,
-    groundLockCuboid, groundLockProposal, selectBatchDetections,
+    rotateProposal, turnProposalManually, applyHeadingConvention, selectBatchDetections, matchDetectionToCuboid, bevIoU,
+    estimateFrameMotion, applyFrameMotion, alignHeadingsToPrevious,
 } from '../../cvat-canvas3d/src/typescript/autoCuboid.ts';
 import { computePointColors, valueRange, rainbow } from '../../cvat-canvas3d/src/typescript/pointColors.ts';
 import { simulate, clickNearCenter, mulberry32 } from '../tools/lidar_sim.mjs';
@@ -320,110 +320,15 @@ const sweepPass = sweepErr[Math.floor(sweepErr.length * 0.9)] <= 5;
         failed.length ? `failed: ${failed.join(', ')}` : `height ${hRange.min.toFixed(1)}..${hRange.max.toFixed(1)} m, distance 0..${dRange.max.toFixed(0)} m`);
 }
 
-// 18. F1 refit: a misplaced box (shift 0.5-1 m, yaw ±15°, size ±20%) refitted on the points inside it.
-// The refit must be closer to the GT than the perturbed box and keep its heading (no 180° flip).
-const refitRows = [];
-{
-    const r = mulberry32(99);
-    let better = 0; let flips = 0; let failed = 0; let n = 0; let hidden = 0;
-    let sumBefore = 0; let sumAfter = 0; let sumYawBefore = 0; let sumYawAfter = 0;
-    let shown = null;
-    for (let k = 0; k < 24; k++) {
-        const az = r() * 2 * Math.PI;
-        const dist = 8 + r() * 14;
-        const yawDeg = r() * 360 - 180;
-        // every third case: a second car 0.6 m beside the object (the refit must not jump to it)
-        const gt = box('car', dist * Math.cos(az), dist * Math.sin(az), yawDeg);
-        const extra = k % 3 === 0 ? [box('car', gt.cx - 2.5 * Math.sin(gt.yaw), gt.cy + 2.5 * Math.cos(gt.yaw), yawDeg)] : [];
-        const sim = simulate({ boxes: [gt, ...extra] }, { seed: 100 + k });
-        const g = sim.boxes[0];
-        const shift = 0.5 + r() * 0.5; const dir = r() * 2 * Math.PI;
-        const dyaw = (r() * 30 - 15) * DEG;
-        const scale = () => 0.8 + r() * 0.4;
-        const perturbed = [g.cx + shift * Math.cos(dir), g.cy + shift * Math.sin(dir), g.cz + (r() - 0.5) * 0.4,
-            0, 0, g.yaw + dyaw, g.l * scale(), g.w * scale(), g.h * scale(), 0, 0, 0, 0, 0, 0, 0];
-        const res = refitCuboid(sim.positions, perturbed, PRIORS.car, {}, { mode: 'directed', frontAxis: 0 });
-        // a car fully hidden (by the neighbour) has no point: the right answer is no proposal
-        const gtPoints = Array.from(sim.owner).filter((o) => o === 0).length;
-        if (gtPoints === 0) {
-            hidden++;
-            if (res.points) failed++;
-            continue;
-        }
-        n++;
-        if (!res.points) { failed++; continue; }
-        const m = evaluate(res, g, sim.groundZ);
-        const before = Math.hypot(perturbed[0] - g.cx, perturbed[1] - g.cy);
-        const yawBefore = angularDistance(perturbed[5], g.yaw, 2 * Math.PI) / DEG;
-        sumBefore += before; sumAfter += m.centerErrXY;
-        sumYawBefore += yawBefore; sumYawAfter += m.yawErr360;
-        if (m.centerErrXY < before) better++;
-        if (m.yawErr360 > 90) flips++;
-        refitRows.push({ k, dist: +dist.toFixed(1), neighbour: extra.length > 0, before: +before.toFixed(3), after: +m.centerErrXY.toFixed(3),
-            yawBefore: +yawBefore.toFixed(1), yawAfter360: +m.yawErr360.toFixed(1), confidence: res.confidence });
-        if (!shown || m.centerErrXY >= before) shown = { res, m };
-    }
-    const ok = failed === 0 && flips === 0 && better >= Math.ceil(n * 0.9);
-    record('18. Refit of a perturbed box (24 cars)', 'Closer to GT, heading kept; hidden: none', shown.res, shown.m, ok,
-        `better=${better}/${n}, flips=${flips}, wrong=${failed}, hidden (no box expected)=${hidden}, cXY ${(sumBefore / n).toFixed(2)}→${(sumAfter / n).toFixed(2)} m, ` +
-        `yaw ${(sumYawBefore / n).toFixed(1)}→${(sumYawAfter / n).toFixed(1)}°`);
-
-    // a box with no object point inside (moved onto empty road): no proposal; the seed rule skips the ground
-    const sim = simulate({ boxes: [box('car', 10, 0, 0)] }, { seed: 5 });
-    const empty = refitCuboid(sim.positions, [-10, 6, -1, 0, 0, 0, 4.4, 1.85, 1.6], PRIORS.car);
-    const nowhere = refitCuboid(sim.positions, [500, 500, 0, 0, 0, 0, 4.4, 1.85, 1.6], PRIORS.car);
-    const seedOk = refitSeedIndex(sim.positions, [10, 0, sim.boxes[0].cz, 0, 0, 0, 4.4, 1.85, 1.6]) >= 0;
-    // heading kept: a car box turned by 180° by the annotator stays turned after the refit
-    const gtYaw = 0;
-    const turned = refitCuboid(sim.positions, [10.3, 0.2, sim.boxes[0].cz, 0, 0, Math.PI + 0.1, 4.4, 1.85, 1.6], PRIORS.car);
-    const keepsTurn = !!turned.points && angularDistance(turned.yaw, gtYaw + Math.PI, 2 * Math.PI) < 10 * DEG;
-    const pass = empty.points === null && empty.status !== 'ok' && nowhere.points === null && seedOk && keepsTurn;
-    record('18b. Refit: empty box / heading kept', 'No proposal on empty box; 180° kept', turned, evaluate(turned, sim.boxes[0], sim.groundZ), pass,
-        `empty=${empty.status}, far=${nowhere.status}, seed=${seedOk}, turnedYaw=${(turned.yaw / DEG).toFixed(1)}°`);
-}
-
-// ---------- 19. F2 ground lock (proposals put on the ground next to them) ----------
-{
-    const sim = simulate({ boxes: [box('car', 10, 0, 0.3)] }, { seed: 7 });
-    const gt = sim.boxes[0];
-    const base = [gt.cx, gt.cy, gt.cz, 0, 0, gt.yaw, gt.l, gt.w, gt.h];
-    const floating = groundLockCuboid(sim.positions, [...base.slice(0, 2), gt.cz + 0.4, ...base.slice(3)]);
-    const sunken = groundLockCuboid(sim.positions, [...base.slice(0, 2), gt.cz - 0.3, ...base.slice(3)]);
-    const bottomErr = (r) => Math.abs(r.points[2] - r.points[8] / 2 - sim.groundZ);
-    const keepsRest = (r, src) => [0, 1, 3, 4, 5, 6, 7, 8].every((i) => r.points[i] === src[i]);
-    const floatingOk = floating.applied && bottomErr(floating) < 0.05 && keepsRest(floating, base);
-    const sunkenOk = sunken.applied && bottomErr(sunken) < 0.05;
-    // no ground around (ground points removed): the cuboid is kept
-    const noGround = [];
-    for (let i = 0; i < sim.positions.length / 3; i++) {
-        if (sim.positions[i * 3 + 2] > sim.groundZ + 0.15) noGround.push(sim.positions[i * 3], sim.positions[i * 3 + 1], sim.positions[i * 3 + 2]);
-    }
-    const kept = groundLockCuboid(Float32Array.from(noGround), [...base.slice(0, 2), gt.cz + 0.4, ...base.slice(3)]);
-    const keptOk = !kept.applied && kept.reason === 'few_ground_points' && kept.points[2] === gt.cz + 0.4;
-    // tilted cuboid and a ground far from the cuboid: kept
-    const tilted = groundLockCuboid(sim.positions, [gt.cx, gt.cy, gt.cz + 0.4, 0.2, 0, gt.yaw, gt.l, gt.w, gt.h]);
-    const far = groundLockCuboid(sim.positions, [gt.cx, gt.cy, gt.cz + 1.6, 0, 0, gt.yaw, gt.l, gt.w, gt.h]);
-    const othersOk = tilted.reason === 'tilted' && !tilted.applied && far.reason === 'too_far' && !far.applied;
-    // a proposal (refit of a raised box): only z changes, the reason is recorded
-    const refit = refitCuboid(sim.positions, [gt.cx + 0.6, gt.cy - 0.3, gt.cz + 0.5, 0, 0, gt.yaw + 0.15, 4.4, 1.85, 1.6], PRIORS.car);
-    const locked = groundLockProposal(sim.positions, refit);
-    const proposalOk = !!refit.points && !!locked.groundLock && locked.points[0] === refit.points[0] &&
-        locked.points[5] === refit.points[5] && locked.center[2] === locked.points[2] &&
-        Math.abs(locked.points[2] - locked.points[8] / 2 - sim.groundZ) < 0.05;
-    const pass = floatingOk && sunkenOk && keptOk && othersOk && proposalOk;
-    record('19. Ground lock of proposals (F2)', 'Bottom on the ground; kept without ground / tilted / far', locked,
-        evaluate(locked, gt, sim.groundZ), pass,
-        `floating ${floating.dz.toFixed(2)} m, sunken +${sunken.dz.toFixed(2)} m, bottom err ${bottomErr(floating).toFixed(3)} m, ` +
-        `no ground=${kept.reason}, tilted=${tilted.reason}, far=${far.reason}, proposal dz=${locked.groundLock?.dz.toFixed(2)} m (${locked.groundLock?.support} ground pts)`);
-}
-
-// ---------- 20. F9 review of detector boxes: selection (logic) ----------
+// ---------- 18. F9 review of detector boxes: selection (logic) ----------
 {
     const det = (x, y, score, label = 'car') => ({ x, y, z: -1, l: 4.5, w: 1.9, h: 1.6, yaw: 0, score, label });
     const dets = [
         det(20, 0, 0.9), // kept (3rd nearest)
         det(5, 1, 0.8, 'pedestrian'), // kept (nearest)
-        det(8, 0, 0.45), // score < 0.5
+        det(8, 0, 0.45, 'pedestrian'), // pedestrian score < 0.5
+        det(15, 1, 0.42), // car score >= 0.4: kept (4th)
+        det(16, 0, 0.35), // car score < 0.4
         det(40, 0, 0.95), // beyond 30 m
         det(10, 3, 0.7, 'traffic_cone'), // no job label
         det(12, -6, 0.9), // already annotated (inside an existing footprint)
@@ -433,14 +338,82 @@ const refitRows = [];
     const jobLabels = ['car', 'truck', 'pedestrian'];
     const { selected, skipped } = selectBatchDetections(dets, existing, (cls) => jobLabels.includes(cls));
     const order = selected.map((d) => `${d.label}@${d.x}`).join(',');
-    const pass = order === 'pedestrian@5,truck@-9,car@20' && skipped.lowScore === 1 && skipped.farAway === 1 &&
+    const pass = order === 'pedestrian@5,truck@-9,car@15,car@20' && skipped.lowScore === 2 && skipped.farAway === 1 &&
         skipped.noLabel === 1 && skipped.annotated === 1;
-    record('20. Review detections: selection (logic)', 'Score/range/label/annotated filters, nearest first',
+    record('18. Review detections: selection (logic)', 'Score/range/label/annotated filters, nearest first',
         { status: 'ok', confidence: 'high', clusterSize: 0, warnings: [], diagnostics: { elapsedMs: 0 } }, null, pass,
         `order=${order}, skipped=${JSON.stringify(skipped)}`);
 }
 
-const summary = { generatedAt: new Date().toISOString(), dataset: 'SYNTHETIC (lidar_sim.mjs)', refit: refitRows, priors: PRIORS, gtSizes: GT_SIZE, rows, sweep, failures };
+// ---------- 19. F-3 snap to detector: the detector box matched to an existing cuboid (logic) ----------
+{
+    const d = (x, y, l, w, score, label, yaw = 0) => ({ x, y, z: -1, l, w, h: 1.6, yaw, score, label });
+    const dets = [
+        d(10.4, 0.3, 4.6, 1.9, 0.8, 'car', 0.05), // the car under the cuboid
+        d(10.2, -0.2, 0.7, 0.7, 0.9, 'pedestrian'), // a pedestrian next to it (other class)
+        d(9.8, 0.1, 4.5, 1.9, 0.2, 'car'), // overlapping but score < 0.3
+        d(30, 0, 4.5, 1.9, 0.95, 'car'), // elsewhere
+    ];
+    const cuboid = [10, 0, -1, 0, 0, 0.2, 4.0, 1.8, 1.5];
+    const car = matchDetectionToCuboid(dets, cuboid, 'car');
+    const ped = matchDetectionToCuboid(dets, [10.2, -0.2, -1, 0, 0, 0, 0.6, 0.6, 1.7], 'pedestrian');
+    const none = matchDetectionToCuboid(dets, [0, 20, -1, 0, 0, 0, 4, 1.8, 1.5], 'car');
+    const same = bevIoU({ x: 1, y: 2, yaw: 0.3, l: 4, w: 2 }, { x: 1, y: 2, yaw: 0.3, l: 4, w: 2 });
+    const half = bevIoU({ x: 0, y: 0, yaw: 0, l: 2, w: 2 }, { x: 1, y: 0, yaw: 0, l: 2, w: 2 });
+    const pass = car?.detection.x === 10.4 && ped?.detection.label === 'pedestrian' && none === null &&
+        Math.abs(same - 1) < 1e-9 && Math.abs(half - 1 / 3) < 1e-9;
+    record('19. Snap to detector: matching (logic)', 'Same class first, score >= 0.3, overlap or center inside; BEV IoU',
+        { status: 'ok', confidence: 'high', clusterSize: 0, warnings: [], diagnostics: { elapsedMs: 0 } }, null, pass,
+        `car=${car?.detection.x}@iou${car?.iou.toFixed(2)}, ped=${ped?.detection.label}, none=${none}, iou=${same.toFixed(3)}/${half.toFixed(3)}`);
+}
+
+// ---------- 20. F-6 motion between two frames from the detector boxes (logic) ----------
+{
+    const d = (x, y, yaw, label = 'car', score = 0.8) => ({ x, y, z: -1, l: 4.5, w: 1.9, h: 1.6, yaw, score, label });
+    const prev = [
+        d(10, 3, 0.1), d(15, 3.2, 0.12), d(-8, -4, 3.1), d(20, -6, 1.6), d(5, 12, 0.05, 'barrier'),
+        d(-12, 7, 1.5, 'truck'), d(7, -9, 0.4), // the last car drives off (moving)
+        d(3, 2, 0, 'pedestrian'),
+    ];
+    const truth = { angle: 0.06, tx: -4.2, ty: 0.5, inliers: 0 };
+    const next = prev.map((p, i) => {
+        const [x, y, yaw] = applyFrameMotion(truth, p.x, p.y, p.yaw);
+        // moving car and pedestrian: 3 m further, plus small detector noise everywhere
+        const extra = i >= 6 ? 3 : 0;
+        return { ...p, x: x + extra + 0.05 * Math.sin(i), y: y + 0.05 * Math.cos(i), yaw };
+    });
+    const m = estimateFrameMotion(prev, next, { minInliers: 4 });
+    const none = estimateFrameMotion(prev.slice(0, 2), next.slice(0, 2), { minInliers: 4 });
+    const pass = !!m && Math.abs(m.angle - truth.angle) < 0.01 && Math.hypot(m.tx - truth.tx, m.ty - truth.ty) < 0.15 &&
+        m.inliers === 6 && none === null;
+    record('20. Frame motion from detector boxes (logic)', 'RANSAC on box pairs, moving objects left out, null if too few',
+        { status: 'ok', confidence: 'high', clusterSize: 0, warnings: [], diagnostics: { elapsedMs: 0 } }, null, pass,
+        `angle=${m?.angle.toFixed(4)}, t=(${m?.tx.toFixed(3)}, ${m?.ty.toFixed(3)}), inliers=${m?.inliers}, fewBoxes=${none}`);
+}
+
+// ---------- 21. F-6a headings of the review boxes from the cuboids of the previous frame (logic) ----------
+{
+    const d = (x, y, yaw, label = 'car') => ({ x, y, z: -1, l: 4.5, w: 1.9, h: 1.6, yaw, score: 0.8, label });
+    const motion = { angle: 0.05, tx: -3, ty: 0.4, inliers: 20 };
+    // previous cuboids (CVAT convention, front axis 1: yaw = detector yaw - 90°)
+    const prevDet = [d(10, 3, 0.1), d(-8, -4, 3.1), d(5, 5, 0.2, 'pedestrian')];
+    const previous = prevDet.map((p) => ({ points: [p.x, p.y, p.z, 0, 0, p.yaw - Math.PI / 2, p.l, p.w, p.h], className: p.label }));
+    const moved = prevDet.map((p) => applyFrameMotion(motion, p.x, p.y, p.yaw));
+    const dets = [
+        d(moved[0][0] + 0.2, moved[0][1], moved[0][2] + Math.PI + 0.03), // flipped by the detector: turned
+        d(moved[1][0], moved[1][1] - 0.1, moved[1][2] - 0.02), // right: kept
+        d(moved[2][0], moved[2][1], moved[2][2] + Math.PI, 'pedestrian'), // not directed: kept
+        d(30, 30, 1.0), // new object: kept
+    ];
+    const r = alignHeadingsToPrevious(dets, previous, motion, (c) => c !== 'pedestrian', 1);
+    const pass = r.turned.join() === 'true,false,false,false' && r.matched.join() === 'true,true,false,false' &&
+        Math.abs(angularDistance(r.detections[0].yaw, moved[0][2], 2 * Math.PI)) < 0.05 && r.detections[1] === dets[1];
+    record('21. Heading from the previous frame (logic)', 'Flipped box turned, right / undirected / new boxes kept',
+        { status: 'ok', confidence: 'high', clusterSize: 0, warnings: [], diagnostics: { elapsedMs: 0 } }, null, pass,
+        `turned=${r.turned.join()}, matched=${r.matched.join()}`);
+}
+
+const summary = { generatedAt: new Date().toISOString(), dataset: 'SYNTHETIC (lidar_sim.mjs)', priors: PRIORS, gtSizes: GT_SIZE, rows, sweep, failures };
 fs.writeFileSync(path.join(outDir, 'synthetic_eval.json'), JSON.stringify(summary, null, 2));
 
 const md = [

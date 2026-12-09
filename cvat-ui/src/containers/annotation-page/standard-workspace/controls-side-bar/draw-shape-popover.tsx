@@ -10,7 +10,7 @@ import message from 'antd/lib/message';
 import notification from 'antd/lib/notification';
 
 import { CombinedState } from 'reducers';
-import { rememberObject } from 'actions/annotation-actions';
+import { rememberObject, createAnnotationsAsync } from 'actions/annotation-actions';
 import { Canvas, RectDrawingMethod, CuboidDrawingMethod } from 'cvat-canvas-wrapper';
 import { Canvas3d } from 'cvat-canvas3d-wrapper';
 import DrawShapePopoverComponent from 'components/annotation-page/standard-workspace/controls-side-bar/draw-shape-popover';
@@ -217,6 +217,7 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
         const { frame, states } = current();
         startDetectionReview(
             canvasInstance, selectedLabel.name, jobInstance, frame, states, () => current().frame === frame,
+            (created) => (getCVATStore().dispatch as any)(createAnnotationsAsync(created)),
         ).then((started) => {
             if (started) onDrawStart(shapeType, selectedLabel.id, ObjectType.SHAPE);
         });

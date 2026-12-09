@@ -1,238 +1,6 @@
 {
-  "generatedAt": "2026-12-09T11:14:14.437Z",
+  "generatedAt": "2026-12-09T16:52:09.517Z",
   "dataset": "SYNTHETIC (lidar_sim.mjs)",
-  "refit": [
-    {
-      "k": 0,
-      "dist": 19.3,
-      "neighbour": true,
-      "before": 0.845,
-      "after": 0.135,
-      "yawBefore": 9.5,
-      "yawAfter360": 0.2,
-      "confidence": "high"
-    },
-    {
-      "k": 1,
-      "dist": 8.9,
-      "neighbour": false,
-      "before": 0.863,
-      "after": 0.064,
-      "yawBefore": 9.4,
-      "yawAfter360": 1.4,
-      "confidence": "high"
-    },
-    {
-      "k": 2,
-      "dist": 18.7,
-      "neighbour": false,
-      "before": 0.887,
-      "after": 0.244,
-      "yawBefore": 0.6,
-      "yawAfter360": 0.3,
-      "confidence": "high"
-    },
-    {
-      "k": 3,
-      "dist": 13.5,
-      "neighbour": true,
-      "before": 0.621,
-      "after": 0.216,
-      "yawBefore": 3.2,
-      "yawAfter360": 0.4,
-      "confidence": "medium"
-    },
-    {
-      "k": 4,
-      "dist": 17.8,
-      "neighbour": false,
-      "before": 0.639,
-      "after": 0.092,
-      "yawBefore": 8.1,
-      "yawAfter360": 0.2,
-      "confidence": "high"
-    },
-    {
-      "k": 5,
-      "dist": 15.6,
-      "neighbour": false,
-      "before": 0.861,
-      "after": 0.103,
-      "yawBefore": 0,
-      "yawAfter360": 0.3,
-      "confidence": "high"
-    },
-    {
-      "k": 6,
-      "dist": 10.1,
-      "neighbour": true,
-      "before": 0.543,
-      "after": 0.534,
-      "yawBefore": 3.9,
-      "yawAfter360": 0.7,
-      "confidence": "high"
-    },
-    {
-      "k": 7,
-      "dist": 8.5,
-      "neighbour": false,
-      "before": 0.779,
-      "after": 0.185,
-      "yawBefore": 14.7,
-      "yawAfter360": 0.2,
-      "confidence": "high"
-    },
-    {
-      "k": 8,
-      "dist": 21.2,
-      "neighbour": false,
-      "before": 0.538,
-      "after": 0.077,
-      "yawBefore": 5.8,
-      "yawAfter360": 0.1,
-      "confidence": "high"
-    },
-    {
-      "k": 10,
-      "dist": 19.7,
-      "neighbour": false,
-      "before": 0.914,
-      "after": 0.094,
-      "yawBefore": 14.8,
-      "yawAfter360": 0.4,
-      "confidence": "high"
-    },
-    {
-      "k": 11,
-      "dist": 12.7,
-      "neighbour": false,
-      "before": 0.741,
-      "after": 0.103,
-      "yawBefore": 10.4,
-      "yawAfter360": 0.4,
-      "confidence": "high"
-    },
-    {
-      "k": 12,
-      "dist": 11.1,
-      "neighbour": true,
-      "before": 0.996,
-      "after": 0.086,
-      "yawBefore": 1.2,
-      "yawAfter360": 0,
-      "confidence": "high"
-    },
-    {
-      "k": 13,
-      "dist": 12.6,
-      "neighbour": false,
-      "before": 0.875,
-      "after": 0.094,
-      "yawBefore": 13.4,
-      "yawAfter360": 0.4,
-      "confidence": "high"
-    },
-    {
-      "k": 14,
-      "dist": 10.1,
-      "neighbour": false,
-      "before": 0.941,
-      "after": 0.561,
-      "yawBefore": 13.6,
-      "yawAfter360": 0.6,
-      "confidence": "high"
-    },
-    {
-      "k": 15,
-      "dist": 19.4,
-      "neighbour": true,
-      "before": 0.915,
-      "after": 0.933,
-      "yawBefore": 4.5,
-      "yawAfter360": 0.1,
-      "confidence": "medium"
-    },
-    {
-      "k": 16,
-      "dist": 15.1,
-      "neighbour": false,
-      "before": 0.871,
-      "after": 0.062,
-      "yawBefore": 2.3,
-      "yawAfter360": 0.3,
-      "confidence": "high"
-    },
-    {
-      "k": 17,
-      "dist": 12.4,
-      "neighbour": false,
-      "before": 0.537,
-      "after": 0.106,
-      "yawBefore": 1.8,
-      "yawAfter360": 0,
-      "confidence": "high"
-    },
-    {
-      "k": 18,
-      "dist": 20.2,
-      "neighbour": true,
-      "before": 0.934,
-      "after": 0.324,
-      "yawBefore": 1.4,
-      "yawAfter360": 0.4,
-      "confidence": "high"
-    },
-    {
-      "k": 19,
-      "dist": 18.2,
-      "neighbour": false,
-      "before": 0.619,
-      "after": 0.088,
-      "yawBefore": 0.4,
-      "yawAfter360": 0,
-      "confidence": "high"
-    },
-    {
-      "k": 20,
-      "dist": 16.9,
-      "neighbour": false,
-      "before": 0.759,
-      "after": 0.101,
-      "yawBefore": 7.1,
-      "yawAfter360": 0,
-      "confidence": "high"
-    },
-    {
-      "k": 21,
-      "dist": 18.6,
-      "neighbour": true,
-      "before": 0.858,
-      "after": 0.207,
-      "yawBefore": 14.5,
-      "yawAfter360": 0.3,
-      "confidence": "high"
-    },
-    {
-      "k": 22,
-      "dist": 12.8,
-      "neighbour": false,
-      "before": 0.567,
-      "after": 0.334,
-      "yawBefore": 0.1,
-      "yawAfter360": 0.2,
-      "confidence": "high"
-    },
-    {
-      "k": 23,
-      "dist": 16.4,
-      "neighbour": false,
-      "before": 0.84,
-      "after": 0.214,
-      "yawBefore": 10.2,
-      "yawAfter360": 0.2,
-      "confidence": "high"
-    }
-  ],
   "priors": {
     "car": {
       "length": 4.61,
@@ -293,7 +61,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 39.5,
+      "ms": 36.4,
       "pass": true,
       "note": "gtPoints=365"
     },
@@ -312,7 +80,7 @@
         "w": 0.040000000000000036,
         "h": 0.4700000000000002
       },
-      "ms": 70.6,
+      "ms": 44.9,
       "pass": true,
       "note": "gtPoints=656"
     },
@@ -331,7 +99,7 @@
         "w": 0.050000000000000266,
         "h": 0.20000000000000018
       },
-      "ms": 40,
+      "ms": 21.6,
       "pass": true,
       "note": "gtPoints=849"
     },
@@ -350,7 +118,7 @@
         "w": 0.10999999999999999,
         "h": 0
       },
-      "ms": 3.2,
+      "ms": 4.8,
       "pass": true,
       "note": "gtPoints=146"
     },
@@ -369,7 +137,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 12.7,
+      "ms": 8.8,
       "pass": true,
       "note": "gtPoints=19"
     },
@@ -388,7 +156,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 6.1,
+      "ms": 3,
       "pass": true,
       "note": "gtPoints=15"
     },
@@ -407,7 +175,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 0.4,
+      "ms": 0.5,
       "pass": true,
       "note": "gtPoints=2"
     },
@@ -426,7 +194,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 12.9,
+      "ms": 13,
       "pass": true,
       "note": "gtPoints=371"
     },
@@ -441,7 +209,7 @@
       "centerErrXY": null,
       "centerErrZ": null,
       "dimAbs": null,
-      "ms": 0.1,
+      "ms": 0.3,
       "pass": true,
       "note": ""
     },
@@ -456,7 +224,7 @@
       "centerErrXY": null,
       "centerErrZ": null,
       "dimAbs": null,
-      "ms": 4,
+      "ms": 3.4,
       "pass": true,
       "note": ""
     },
@@ -475,7 +243,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 17.9,
+      "ms": 16.8,
       "pass": true,
       "note": "gtPoints=630"
     },
@@ -509,7 +277,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 10.2,
+      "ms": 13.7,
       "pass": true,
       "note": "worst cXY+yaw/100=0.06"
     },
@@ -528,7 +296,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 2.2,
+      "ms": 2.9,
       "pass": true,
       "note": "clicks=195, clusters<5 pts=0"
     },
@@ -547,7 +315,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 2.8,
+      "ms": 2,
       "pass": true,
       "note": "side clicks=5, wrong & not low=0"
     },
@@ -566,7 +334,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 1.6,
+      "ms": 0.9,
       "pass": true,
       "note": "clicks=31, wrong & not low=0"
     },
@@ -616,64 +384,7 @@
       "note": "height -1.7..2.1 m, distance 0..48 m"
     },
     {
-      "name": "18. Refit of a perturbed box (24 cars)",
-      "expected": "Closer to GT, heading kept; hidden: none",
-      "status": "ok",
-      "confidence": "medium",
-      "clusterSize": 83,
-      "warnings": "heading_ambiguous,larger_than_prior",
-      "yawErr180": 0.1,
-      "centerErrXY": 0.933,
-      "centerErrZ": 0.057,
-      "dimAbs": {
-        "l": 0.20999999999999996,
-        "w": 0.09999999999999987,
-        "h": 0.11999999999999988
-      },
-      "ms": 2,
-      "pass": true,
-      "note": "better=22/23, flips=0, wrong=0, hidden (no box expected)=1, cXY 0.78→0.22 m, yaw 6.6→0.3°"
-    },
-    {
-      "name": "18b. Refit: empty box / heading kept",
-      "expected": "No proposal on empty box; 180° kept",
-      "status": "ok",
-      "confidence": "high",
-      "clusterSize": 304,
-      "warnings": "heading_ambiguous",
-      "yawErr180": 0.13,
-      "centerErrXY": 0.068,
-      "centerErrZ": 0.051,
-      "dimAbs": {
-        "l": 0.20999999999999996,
-        "w": 0.09999999999999987,
-        "h": 0.11999999999999988
-      },
-      "ms": 7.4,
-      "pass": true,
-      "note": "empty=no_point, far=no_point, seed=true, turnedYaw=179.9°"
-    },
-    {
-      "name": "19. Ground lock of proposals (F2)",
-      "expected": "Bottom on the ground; kept without ground / tilted / far",
-      "status": "ok",
-      "confidence": "high",
-      "clusterSize": 298,
-      "warnings": "heading_ambiguous",
-      "yawErr180": 1.2,
-      "centerErrXY": 0.075,
-      "centerErrZ": 0.06,
-      "dimAbs": {
-        "l": 0.20999999999999996,
-        "w": 0.09999999999999987,
-        "h": 0.11999999999999988
-      },
-      "ms": 3.7,
-      "pass": true,
-      "note": "floating -0.40 m, sunken +0.30 m, bottom err 0.000 m, no ground=few_ground_points, tilted=tilted, far=too_far, proposal dz=0.01 m (371 ground pts)"
-    },
-    {
-      "name": "20. Review detections: selection (logic)",
+      "name": "18. Review detections: selection (logic)",
       "expected": "Score/range/label/annotated filters, nearest first",
       "status": "ok",
       "confidence": "high",
@@ -685,7 +396,52 @@
       "dimAbs": null,
       "ms": 0,
       "pass": true,
-      "note": "order=pedestrian@5,truck@-9,car@20, skipped={\"lowScore\":1,\"farAway\":1,\"noLabel\":1,\"annotated\":1}"
+      "note": "order=pedestrian@5,truck@-9,car@15,car@20, skipped={\"lowScore\":2,\"farAway\":1,\"noLabel\":1,\"annotated\":1}"
+    },
+    {
+      "name": "19. Snap to detector: matching (logic)",
+      "expected": "Same class first, score >= 0.3, overlap or center inside; BEV IoU",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 0,
+      "warnings": "",
+      "yawErr180": null,
+      "centerErrXY": null,
+      "centerErrZ": null,
+      "dimAbs": null,
+      "ms": 0,
+      "pass": true,
+      "note": "car=10.4@iou0.62, ped=pedestrian, none=null, iou=1.000/0.333"
+    },
+    {
+      "name": "20. Frame motion from detector boxes (logic)",
+      "expected": "RANSAC on box pairs, moving objects left out, null if too few",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 0,
+      "warnings": "",
+      "yawErr180": null,
+      "centerErrXY": null,
+      "centerErrZ": null,
+      "dimAbs": null,
+      "ms": 0,
+      "pass": true,
+      "note": "angle=0.0606, t=(-4.197, 0.495), inliers=6, fewBoxes=null"
+    },
+    {
+      "name": "21. Heading from the previous frame (logic)",
+      "expected": "Flipped box turned, right / undirected / new boxes kept",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 0,
+      "warnings": "",
+      "yawErr180": null,
+      "centerErrXY": null,
+      "centerErrZ": null,
+      "dimAbs": null,
+      "ms": 0,
+      "pass": true,
+      "note": "turned=true,false,false,false, matched=true,true,false,false"
     }
   ],
   "sweep": [
