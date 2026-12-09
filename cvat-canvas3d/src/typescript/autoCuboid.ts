@@ -36,6 +36,12 @@ export interface AutoCuboidParams {
     minAspectForYaw: number;
     // max distance (XY) from the seed to a non-ground point if the click hits the ground
     groundSeedSearchRadius: number;
+    // N1-01C F1 (refit): yaw of the previous box; the length goes along the fitted axis closest to it
+    // (mod 180°) instead of being guessed from the observed extents. null: no hint (a click)
+    lengthAxisHint: number | null;
+    // N1-01C F1 (refit): XY center of the previous box. Along an axis where the points cover less than the
+    // box size, the box goes as close to it as the points allow (instead of away from the sensor)
+    centerHint: [number, number] | null;
 }
 
 export const DEFAULT_AUTO_CUBOID_PARAMS: AutoCuboidParams = {
@@ -47,6 +53,8 @@ export const DEFAULT_AUTO_CUBOID_PARAMS: AutoCuboidParams = {
     minYawPoints: 8,
     minAspectForYaw: 1.2,
     groundSeedSearchRadius: 1.0,
+    lengthAxisHint: null,
+    centerHint: null,
 };
 
 export type AutoCuboidStatus = 'ok' | 'low_confidence' | 'insufficient_points' | 'ground_click' | 'no_point';
@@ -295,8 +303,26 @@ function pcaXY(xs: number[], ys: number[]): { angle: number; eigenRatio: number 
     };
 }
 
-// connected components of all points (anisotropic XY connectivity); returns component id per point
+// connected components of all points (anisotropic XY connectivity); returns component id per point.
+// A point j is added from i when isConnected(i, j); a component is the set of points reachable from its first
+// point, which does not depend on the order of the tests. Candidates j of a point i: with r, az the range
+// and azimuth from the sensor, isConnected needs |r_j * sin(az_j - az_i)| <= epsT and
+// |r_j - r_i| <= max(epsR, epsT), so a polar index (azimuth bins sorted by range) gives them; close to the
+// sensor (wide wedge) a square grid is used. Both only skip pairs that cannot be connected.
+// the last result is kept: region growing and fragment merging label the same points with the same connectivity
+let lastLabels: { xs: number[]; ys: number[]; conn: Connectivity; labels: Int32Array } | null = null;
+
 function labelComponents(xs: number[], ys: number[], conn: Connectivity): Int32Array {
+    if (lastLabels && lastLabels.xs === xs && lastLabels.ys === ys && lastLabels.conn.epsR === conn.epsR &&
+        lastLabels.conn.epsT === conn.epsT && lastLabels.conn.ox === conn.ox && lastLabels.conn.oy === conn.oy) {
+        return lastLabels.labels;
+    }
+    const labels = computeComponents(xs, ys, conn);
+    lastLabels = { xs, ys, conn: { ...conn }, labels };
+    return labels;
+}
+
+function computeComponents(xs: number[], ys: number[], conn: Connectivity): Int32Array {
     const labels = new Int32Array(xs.length).fill(-1);
     const cell = Math.max(conn.epsR, conn.epsT);
     const grid = new Map<string, number[]>();
@@ -306,26 +332,61 @@ function labelComponents(xs: number[], ys: number[], conn: Connectivity): Int32A
         const bucket = grid.get(k);
         if (bucket) bucket.push(i); else grid.set(k, [i]);
     }
+    const binWidth = (0.25 * Math.PI) / 180;
+    const binCount = Math.ceil((2 * Math.PI) / binWidth);
+    const wrap = (b: number): number => ((b % binCount) + binCount) % binCount;
+    const ranges = new Float64Array(xs.length);
+    const bins = new Map<number, number[]>();
+    for (let i = 0; i < xs.length; i++) {
+        ranges[i] = Math.hypot(xs[i] - conn.ox, ys[i] - conn.oy);
+        const b = wrap(Math.floor((Math.atan2(ys[i] - conn.oy, xs[i] - conn.ox) + Math.PI) / binWidth));
+        const bin = bins.get(b);
+        if (bin) bin.push(i); else bins.set(b, [i]);
+    }
+    for (const bin of bins.values()) bin.sort((a, b) => ranges[a] - ranges[b]);
+    const near = cell * 2.05;
+    const window = cell * 1.001 + 1e-9;
+
     let next = 0;
     for (let s = 0; s < xs.length; s++) {
         if (labels[s] !== -1) continue;
         labels[s] = next;
         const queue = [s];
+        const visit = (i: number, j: number): void => {
+            if (labels[j] === -1 && isConnected(xs, ys, i, j, conn)) {
+                labels[j] = next;
+                queue.push(j);
+            }
+        };
         for (let head = 0; head < queue.length; head++) {
             const i = queue[head];
-            const gx = Math.floor(xs[i] / cell);
-            const gy = Math.floor(ys[i] / cell);
-            for (let dx = -1; dx <= 1; dx++) {
-                for (let dy = -1; dy <= 1; dy++) {
-                    const bucket = grid.get(key(gx + dx, gy + dy));
-                    if (!bucket) continue;
-                    for (const j of bucket) {
-                        if (labels[j] === -1 && isConnected(xs, ys, i, j, conn)) {
-                            labels[j] = next;
-                            queue.push(j);
-                        }
+            const ri = ranges[i];
+            if (ri <= near) {
+                // close to the sensor: square grid (any direction)
+                const gx = Math.floor(xs[i] / cell);
+                const gy = Math.floor(ys[i] / cell);
+                for (let dx = -1; dx <= 1; dx++) {
+                    for (let dy = -1; dy <= 1; dy++) {
+                        const bucket = grid.get(key(gx + dx, gy + dy));
+                        if (bucket) for (const j of bucket) visit(i, j);
                     }
                 }
+                continue;
+            }
+            // j is at least ri - window from the sensor: |sin(az_j - az_i)| <= epsT / (ri - window)
+            const w = Math.asin(Math.min(1, (conn.epsT * 1.001) / (ri - window))) + 1e-9;
+            const azi = Math.atan2(ys[i] - conn.oy, xs[i] - conn.ox);
+            const first = Math.floor((azi - w + Math.PI) / binWidth);
+            const last = Math.floor((azi + w + Math.PI) / binWidth);
+            for (let k = first; k <= last; k++) {
+                const bin = bins.get(wrap(k));
+                if (!bin) continue;
+                let lo = 0; let hi = bin.length;
+                while (lo < hi) {
+                    const mid = (lo + hi) >> 1;
+                    if (ranges[bin[mid]] < ri - window) lo = mid + 1; else hi = mid;
+                }
+                for (let n = lo; n < bin.length && ranges[bin[n]] <= ri + window; n++) visit(i, bin[n]);
             }
         }
         next++;
@@ -378,41 +439,135 @@ function mergeFittingComponents(
     const rejected = new Set<number>();
     let current = [...cluster];
 
-    for (;;) {
-        // grid of the current cluster for gap queries
+    // Gap of every candidate component to the cluster: the smallest distance between a cluster point i and
+    // a component point j connected by mergeConn (isConnected(i, j)). The gap to a union is the minimum of
+    // the gaps to its parts, so the gaps are computed once against the clicked cluster and then only
+    // updated with the points of each merged component (the result is the same as recomputing them all).
+    const key = (gx: number, gy: number): string => `${gx}|${gy}`;
+    const gaps = new Map<number, number>();
+    // Candidate pairs are found with a polar index instead of testing every point within maxGap
+    // (dense clouds: thousands of cluster points). For a cluster point i and a point j, isConnected uses the
+    // offset across the line of sight of i: dt = r_j * sin(az_j - az_i) (r, az: range and azimuth from the
+    // sensor), and connected points have |dt| <= epsT and |r_i - r_j| <= distance <= maxGap (mergeConn:
+    // epsR = maxGap >= epsT). Only the cluster points in that azimuth wedge and range window are tested,
+    // with the same isConnected test, so the gaps are the same as with the full search.
+    const { ox: sx, oy: sy } = mergeConn;
+    const binWidth = (0.25 * Math.PI) / 180;
+    const binCount = Math.ceil((2 * Math.PI) / binWidth);
+    const binOf = (az: number): number => ((Math.floor((az + Math.PI) / binWidth) % binCount) + binCount) % binCount;
+    // bounding boxes: a component (or point) farther than maxGap from the added points cannot be connected
+    interface Box2 { x0: number; y0: number; x1: number; y1: number }
+    const boxOf = (idx: number[]): Box2 => {
+        const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+        for (const i of idx) {
+            b.x0 = Math.min(b.x0, xs[i]); b.x1 = Math.max(b.x1, xs[i]);
+            b.y0 = Math.min(b.y0, ys[i]); b.y1 = Math.max(b.y1, ys[i]);
+        }
+        return b;
+    };
+    const boxGap = (a: Box2, b: Box2): number => Math.hypot(
+        Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1),
+    );
+    const memberBoxes = new Map<number, Box2>();
+    for (const [id, pts] of members) memberBoxes.set(id, boxOf(pts));
+    const updateGaps = (added: number[]): void => {
+        const addedBox = boxOf(added);
+        const bins = new Map<number, { r: number; i: number }[]>();
+        const nearSensor: number[] = [];
+        for (const i of added) {
+            const r = Math.hypot(xs[i] - sx, ys[i] - sy);
+            if (r < 1e-3) { nearSensor.push(i); continue; }
+            const b = binOf(Math.atan2(ys[i] - sy, xs[i] - sx));
+            const bin = bins.get(b);
+            if (bin) bin.push({ r, i }); else bins.set(b, [{ r, i }]);
+        }
+        for (const bin of bins.values()) bin.sort((a, b) => a.r - b.r);
+        // square grid (cells of maxGap) for the points close to the sensor
         const grid = new Map<string, number[]>();
-        const key = (gx: number, gy: number): string => `${gx}|${gy}`;
-        for (const i of current) {
+        for (const i of added) {
             const k = key(Math.floor(xs[i] / maxGap), Math.floor(ys[i] / maxGap));
             const bucket = grid.get(k);
             if (bucket) bucket.push(i); else grid.set(k, [i]);
         }
-        const gapTo = new Map<number, number>();
         for (const [id, pts] of members) {
             if (merged.has(id) || rejected.has(id)) continue;
-            let gap = Infinity;
+            if (boxGap(memberBoxes.get(id), addedBox) > maxGap) continue;
+            let gap = gaps.get(id) ?? Infinity;
+            const test = (i: number, j: number): void => {
+                const d = Math.hypot(xs[i] - xs[j], ys[i] - ys[j]);
+                if (d < gap && isConnected(xs, ys, i, j, mergeConn)) gap = d;
+            };
             for (const j of pts) {
-                const gx = Math.floor(xs[j] / maxGap); const gy = Math.floor(ys[j] / maxGap);
-                for (let dx = -1; dx <= 1; dx++) {
-                    for (let dy = -1; dy <= 1; dy++) {
-                        const bucket = grid.get(key(gx + dx, gy + dy));
-                        if (!bucket) continue;
-                        for (const i of bucket) {
-                            if (isConnected(xs, ys, i, j, mergeConn)) {
-                                gap = Math.min(gap, Math.hypot(xs[i] - xs[j], ys[i] - ys[j]));
-                            }
+                const outside = Math.hypot(
+                    Math.max(0, addedBox.x0 - xs[j], xs[j] - addedBox.x1),
+                    Math.max(0, addedBox.y0 - ys[j], ys[j] - addedBox.y1),
+                );
+                if (outside > maxGap) continue;
+                const rj = Math.hypot(xs[j] - sx, ys[j] - sy);
+                if (rj <= maxGap * 1.05) {
+                    // close to the sensor the wedge is wide (and the opposite side is reachable): square grid
+                    const gx = Math.floor(xs[j] / maxGap); const gy = Math.floor(ys[j] / maxGap);
+                    for (let dx = -1; dx <= 1; dx++) {
+                        for (let dy = -1; dy <= 1; dy++) {
+                            const bucket = grid.get(key(gx + dx, gy + dy));
+                            if (bucket) for (const i of bucket) test(i, j);
+                        }
+                    }
+                    continue;
+                }
+                for (const i of nearSensor) test(i, j);
+                const azj = Math.atan2(ys[j] - sy, xs[j] - sx);
+                const w = Math.asin(Math.min(1, (mergeConn.epsT * 1.001) / rj)) + 1e-9;
+                const first = Math.floor((azj - w + Math.PI) / binWidth);
+                const last = Math.floor((azj + w + Math.PI) / binWidth);
+                for (let k = first; k <= last; k++) {
+                    const bin = bins.get(((k % binCount) + binCount) % binCount);
+                    if (!bin) continue;
+                    // from the first point with r >= rj outwards (nearest range first), within rj ± window;
+                    // the window shrinks when a closer connected point is found (|r_i - r_j| <= distance)
+                    const window = (): number => Math.min(gap, maxGap) * 1.001 + 1e-9;
+                    let lo = 0; let hi = bin.length;
+                    while (lo < hi) {
+                        const mid = (lo + hi) >> 1;
+                        if (bin[mid].r < rj) lo = mid + 1; else hi = mid;
+                    }
+                    let up = lo; let down = lo - 1;
+                    for (;;) {
+                        const upOk = up < bin.length && bin[up].r - rj <= window();
+                        const downOk = down >= 0 && rj - bin[down].r <= window();
+                        if (!upOk && !downOk) break;
+                        if (upOk && (!downOk || bin[up].r - rj <= rj - bin[down].r)) {
+                            test(bin[up].i, j); up++;
+                        } else {
+                            test(bin[down].i, j); down--;
                         }
                     }
                 }
             }
-            if (Number.isFinite(gap)) gapTo.set(id, gap);
+            if (Number.isFinite(gap)) gaps.set(id, gap);
         }
-        if (!gapTo.size) break;
-        const [bestId] = [...gapTo.entries()].sort((a, b) => a[1] - b[1])[0];
-        const union = current.concat(members.get(bestId));
+    };
+    updateGaps(current);
+
+    for (;;) {
+        // candidates in the order of the components (ties: the first one, as a stable sort would give)
+        let bestId = -1;
+        let bestGap = Infinity;
+        for (const id of members.keys()) {
+            if (merged.has(id) || rejected.has(id)) continue;
+            const gap = gaps.get(id);
+            if (gap !== undefined && gap < bestGap) {
+                bestGap = gap;
+                bestId = id;
+            }
+        }
+        if (bestId === -1) break;
+        const added = members.get(bestId);
+        const union = current.concat(added);
         if (footprintFits(union.map((i) => xs[i]), union.map((i) => ys[i]), prior)) {
             merged.add(bestId);
             current = union;
+            updateGaps(added);
         } else {
             rejected.add(bestId);
         }
@@ -674,7 +829,10 @@ function estimateCuboidCore(
         );
         const exceedA = exceed(lenA, lenB);
         const exceedB = exceed(lenB, lenA);
-        if (Math.abs(exceedA - exceedB) > 0.2) {
+        const hint = params.lengthAxisHint;
+        if (hint !== null && Number.isFinite(hint)) {
+            lengthAxis = angularDistance(hint, axisA, Math.PI) <= angularDistance(hint, axisB, Math.PI) ? axisA : axisB;
+        } else if (Math.abs(exceedA - exceedB) > 0.2) {
             lengthAxis = exceedA < exceedB ? axisA : axisB;
         } else if (Math.max(lenA, lenB) > prior.width * 1.2) {
             lengthAxis = lenA >= lenB ? axisA : axisB;
@@ -732,15 +890,26 @@ function estimateCuboidCore(
     }
 
     // 9. anchor the box to the faces visible from the sensor
-    const anchor = (ext: Extent, size: number, angle: number): number => {
+    const hint = params.centerHint;
+    // alongLength: the hint decides where a partly seen object lies along its length (an end may be hidden);
+    // across, the visible side faces the sensor and the rest of the object is behind it (sensor rule)
+    const anchor = (ext: Extent, size: number, angle: number, alongLength: boolean): number => {
         const sensorProj = ox * Math.cos(angle) + oy * Math.sin(angle);
+        if (hint && Number.isFinite(hint[0]) && Number.isFinite(hint[1])) {
+            const hintProj = hint[0] * Math.cos(angle) + hint[1] * Math.sin(angle);
+            const span = ext.max - ext.min;
+            // points narrower than the box: all of them inside, the center as close to the hint as possible
+            if (span < size && alongLength) return clamp(hintProj, ext.max - size / 2, ext.min + size / 2);
+            // points much wider than the box (merged with a neighbour): the box inside them, closest to the hint
+            if (span > size * 1.25) return clamp(hintProj, ext.min + size / 2, ext.max - size / 2);
+        }
         if (ext.max - ext.min >= size) return (ext.min + ext.max) / 2;
         if (sensorProj <= ext.min) return ext.min + size / 2;
         if (sensorProj >= ext.max) return ext.max - size / 2;
         return (ext.min + ext.max) / 2;
     };
-    const c1 = anchor(e1, dims.length, yaw);
-    const c2 = anchor(e2, dims.width, yaw + HALF_PI);
+    const c1 = anchor(e1, dims.length, yaw, true);
+    const c2 = anchor(e2, dims.width, yaw + HALF_PI, false);
     const cosY = Math.cos(yaw); const sinY = Math.sin(yaw);
     const center: [number, number, number] = [
         c1 * cosY - c2 * sinY,
@@ -811,6 +980,9 @@ export function estimateCuboid(
         const result = estimateCuboidCore(positions, seedIndex, swap(prior), {
             ...userParams,
             dimensionRange: range ? { min: swap(range.min), max: swap(range.max) } : range,
+            // the long side is estimated as "length": the hint (yaw of the class length) turns with it
+            ...(typeof userParams.lengthAxisHint === 'number' ?
+                { lengthAxisHint: userParams.lengthAxisHint - HALF_PI } : {}),
         });
         result.dimensions = swap(result.dimensions);
         if (result.yawDefined) result.yaw = normalizeHalfTurn(result.yaw + HALF_PI);
@@ -988,4 +1160,220 @@ export function applyHeadingConvention(
         return withYaw(turned, normalizeHalfTurn(turned.yaw), false);
     }
     return turned;
+}
+
+// ---------------------------------------------------------------------------------------------
+// N1-01C F1: refit an existing cuboid (drawn by hand, by auto cuboid or from a detector box).
+// The object points are looked for inside the cuboid footprint (enlarged by `pad`), the estimation is the
+// one of a click on these points, and the heading of the previous cuboid is kept when the new yaw is only
+// known modulo 180° (the annotator may already have set the front of the object).
+
+export interface RefitOptions {
+    // footprint enlargement (m) when looking for the object points: the previous box may be misplaced
+    pad: number;
+    // footprint enlargement relative to the box length / width (the larger of the two enlargements is used)
+    relativePad: number;
+    // vertical enlargement (m) of the previous box when looking for the object points
+    zPad: number;
+    // the ground is kept for the ground estimate: points down to this depth (m) below the box
+    groundDepth: number;
+    // width (m) of the ring around the enlarged box whose ground points are kept
+    groundRing: number;
+    // in the ring, points up to this height (m) above the ring ground are ground points
+    groundBand: number;
+    // yaw error (rad) of the previous box that the crop tolerates: the ends of a long box move sideways
+    yawTolerance: number;
+    // size of the refitted box: the class prior (as a click), or the size of the previous box
+    sizeFrom: 'prior' | 'box';
+}
+
+export const DEFAULT_REFIT_OPTIONS: RefitOptions = {
+    pad: 1.0, relativePad: 0.2, zPad: 0.5, groundDepth: 1.0, groundRing: 3.0, groundBand: 0.2,
+    yawTolerance: (15 * Math.PI) / 180,
+    sizeFrom: 'prior',
+};
+
+/**
+ * Points the refit sees: every point of the enlarged previous box, and only the ground points of a wider ring
+ * around it (for the ground estimate; the ground under an object is hidden by the object). The refit can
+ * neither move to a neighbouring object nor grow over it.
+ */
+export function cropToBox(
+    positions: ArrayLike<number>,
+    box: ArrayLike<number>,
+    options: Partial<RefitOptions> = {},
+): Float32Array {
+    const opts = { ...DEFAULT_REFIT_OPTIONS, ...options };
+    const [cx, cy, cz, , , yaw] = [box[0], box[1], box[2], box[3], box[4], box[5]];
+    const length = Math.abs(box[6]); const width = Math.abs(box[7]); const height = Math.abs(box[8]);
+    if (![cx, cy, cz, yaw, length, width, height].every(Number.isFinite)) return new Float32Array();
+    const turn = Math.sin(Math.abs(opts.yawTolerance));
+    const halfL = length / 2 + Math.max(opts.pad, opts.relativePad * length) + (width / 2) * turn;
+    const halfW = width / 2 + Math.max(opts.pad, opts.relativePad * width) + (length / 2) * turn;
+    const ring = opts.groundRing;
+    const zLow = cz - height / 2 - opts.groundDepth;
+    const zHigh = cz + height / 2 + opts.zPad;
+    const c = Math.cos(yaw); const s = Math.sin(yaw);
+    const inBox: number[] = [];
+    const inRing: number[] = [];
+    const ringZ: number[] = [];
+    for (let i = 0; i + 2 < positions.length; i += 3) {
+        const x = positions[i]; const y = positions[i + 1]; const z = positions[i + 2];
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || z < zLow || z > zHigh) continue;
+        const dx = x - cx; const dy = y - cy;
+        const u = Math.abs(dx * c + dy * s); const v = Math.abs(-dx * s + dy * c);
+        if (u <= halfL && v <= halfW) {
+            inBox.push(x, y, z);
+        } else if (u <= halfL + ring && v <= halfW + ring) {
+            inRing.push(x, y, z);
+            ringZ.push(z);
+        }
+    }
+    // ground of the ring: its low z percentile; only the points near it are kept
+    const out = inBox;
+    if (ringZ.length) {
+        const ground = percentile(Float64Array.from(ringZ).sort(), 0.05);
+        for (let k = 0; k < ringZ.length; k++) {
+            if (ringZ[k] <= ground + opts.groundBand) out.push(inRing[k * 3], inRing[k * 3 + 1], inRing[k * 3 + 2]);
+        }
+    }
+    return Float32Array.from(out);
+}
+
+/**
+ * Index of the point used as the click of a refit, or -1 if the previous box holds no object point:
+ * among the non-ground points inside the enlarged box, the one closest (XY) to the box center.
+ * @param box CVAT cuboid points [cx, cy, cz, rx, ry, rz, length, width, height, ...]
+ */
+export function refitSeedIndex(
+    positions: ArrayLike<number>,
+    box: ArrayLike<number>,
+    groundTolerance = DEFAULT_AUTO_CUBOID_PARAMS.groundTolerance,
+    options: Partial<RefitOptions> = {},
+): number {
+    return refitSeedCandidates(positions, box, groundTolerance, options)[0] ?? -1;
+}
+
+// non-ground points inside the enlarged box, closest (XY) to the box center first
+export function refitSeedCandidates(
+    positions: ArrayLike<number>,
+    box: ArrayLike<number>,
+    groundTolerance = DEFAULT_AUTO_CUBOID_PARAMS.groundTolerance,
+    options: Partial<RefitOptions> = {},
+): number[] {
+    const { pad, zPad } = { ...DEFAULT_REFIT_OPTIONS, ...options };
+    const [cx, cy, cz] = [box[0], box[1], box[2]];
+    const yaw = box[5];
+    const halfL = Math.abs(box[6]) / 2 + pad;
+    const halfW = Math.abs(box[7]) / 2 + pad;
+    const halfH = Math.abs(box[8]) / 2;
+    if (![cx, cy, cz, yaw, halfL, halfW, halfH].every(Number.isFinite)) return [];
+    const c = Math.cos(yaw); const s = Math.sin(yaw);
+    const count = Math.floor(positions.length / 3);
+
+    // points of the enlarged footprint; their low z percentile is the local ground (as in estimateCuboid)
+    const inside: number[] = [];
+    const zs: number[] = [];
+    for (let i = 0; i < count; i++) {
+        const x = positions[i * 3]; const y = positions[i * 3 + 1]; const z = positions[i * 3 + 2];
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+        const dx = x - cx; const dy = y - cy;
+        const u = dx * c + dy * s;
+        const v = -dx * s + dy * c;
+        if (Math.abs(u) <= halfL && Math.abs(v) <= halfW && Math.abs(z - cz) <= halfH + zPad) {
+            inside.push(i);
+            zs.push(z);
+        }
+    }
+    if (!inside.length) return [];
+    const sortedZ = Float64Array.from(zs).sort();
+    const zLow = percentile(sortedZ, 0.05);
+    let groundBand = 0;
+    for (const z of zs) if (Math.abs(z - zLow) <= 0.2) groundBand++;
+    const zMin = groundBand >= 10 ? zLow + groundTolerance : -Infinity;
+
+    const kept: { i: number; d: number }[] = [];
+    for (let k = 0; k < inside.length; k++) {
+        if (zs[k] <= zMin) continue;
+        const i = inside[k];
+        kept.push({ i, d: Math.hypot(positions[i * 3] - cx, positions[i * 3 + 1] - cy) });
+    }
+    return kept.sort((a, b) => a.d - b.d).map((item) => item.i);
+}
+
+/**
+ * Keeps the heading of the previous cuboid: if the new yaw is defined only modulo 180° (geometric estimate),
+ * the proposal is turned by 180° when that brings it closer to the previous yaw. Without a defined yaw
+ * (too few points, near-square class), the previous yaw is kept (same footprint center).
+ */
+export function alignToPreviousYaw(result: AutoCuboidResult, previousYaw: number): AutoCuboidResult {
+    if (!result.points || !result.center || !Number.isFinite(previousYaw)) return result;
+    if (!result.yawDefined) {
+        // no yaw from the points (too few, or a near-square class such as pedestrian): the previous one stays
+        return withYaw(result, normalizeFullTurn(previousYaw), false);
+    }
+    const flipped = normalizeFullTurn(result.yaw + Math.PI);
+    const keep = angularDistance(result.yaw, previousYaw, 2 * Math.PI) <=
+        angularDistance(flipped, previousYaw, 2 * Math.PI);
+    return keep ? result : rotateProposal(result, 2);
+}
+
+/**
+ * Refit of a cuboid: the estimation of a click on the object points found inside the previous box,
+ * with the heading convention applied and the previous heading kept (see alignToPreviousYaw).
+ * status 'no_point' (points null) when the previous box holds no object point.
+ */
+export function refitCuboid(
+    positions: ArrayLike<number>,
+    box: ArrayLike<number>,
+    prior: AutoCuboidDimensions,
+    userParams: Partial<AutoCuboidParams> = {},
+    heading: Partial<AutoCuboidHeadingConvention> = {},
+    options: Partial<RefitOptions> = {},
+): AutoCuboidResult {
+    const groundTolerance = userParams.groundTolerance ?? DEFAULT_AUTO_CUBOID_PARAMS.groundTolerance;
+    const opts = { ...DEFAULT_REFIT_OPTIONS, ...options };
+    const boxSize = { length: Math.abs(box[6]), width: Math.abs(box[7]), height: Math.abs(box[8]) };
+    const size = opts.sizeFrom === 'box' && Object.values(boxSize).every((v) => Number.isFinite(v) && v > 0) ?
+        boxSize : prior;
+    const cropped = cropToBox(positions, box, opts);
+    // seeds: inside the previous box with the absolute pad only (the relative pad is for the object extent)
+    const candidates = refitSeedCandidates(cropped, box, groundTolerance, opts);
+    // a few seeds spread over the points of the box (closest to the center, then further): the estimation
+    // from a single point of a sparse face can be wrong; the best one is kept (confidence, then the
+    // closest to the previous box, which the annotator placed roughly right)
+    const seeds = candidates.length ?
+        [...new Set([0, 1 / 3, 2 / 3].map((f) => candidates[Math.floor(f * candidates.length)]))] : [-1];
+    const confidenceRank: Record<string, number> = { high: 3, medium: 2, low: 1 };
+    let estimated: AutoCuboidResult | null = null;
+    let bestScore = -Infinity;
+    for (const seed of seeds) {
+        const result: AutoCuboidResult = {
+            ...estimateCuboid(cropped, seed, size, {
+                ...userParams,
+                lengthAxisHint: box[5],
+                centerHint: [box[0], box[1]],
+                // the size of the previous box is kept as it is
+                ...(size === prior ? {} : { sizeMode: 'prior' as const }),
+            }),
+            source: 'geometric',
+        };
+        const score = !result.points || !result.center ? -Infinity :
+            10 * (confidenceRank[result.confidence] ?? 0) -
+            Math.hypot(result.center[0] - box[0], result.center[1] - box[1]) -
+            2 * (result.yawDefined ? angularDistance(result.yaw, box[5], Math.PI) : 0);
+        if (!estimated || score > bestScore) {
+            estimated = result;
+            bestScore = score;
+        }
+    }
+    if (!estimated?.points) return estimated as AutoCuboidResult;
+    if (estimated.warnings.includes('few_points')) {
+        // a class-size box at one or two points says nothing about the object: no proposal
+        return { ...estimated, status: 'insufficient_points', points: null, center: null };
+    }
+    const conventional = applyHeadingConvention(estimated, heading);
+    // 'axis' (yaw mod 180°) and 'fixed' (yaw 0) classes: the convention decides, not the previous box
+    const mode = heading.mode ?? DEFAULT_HEADING_CONVENTION.mode;
+    return mode === 'directed' ? alignToPreviousYaw(conventional, box[5]) : conventional;
 }

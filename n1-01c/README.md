@@ -7,6 +7,7 @@ Bản fork của CVAT 2.82.1-alpha, thêm cho **3D workspace**:
 - **Quy ước hướng:** chọn heading theo class (Front / back, Axis only, None), trục đầu xe (Front axis), xoay tay bằng Y / Shift+Y.
 - **Tô màu point cloud** theo độ cao (z) hoặc khoảng cách tới cảm biến (chỉ hiển thị, không đổi dữ liệu).
 - **Phím A:** bật / tắt chế độ auto cuboid như phím N của Draw cuboid.
+- **Refit (phím U):** chọn một cuboid có sẵn (vẽ tay, auto hay detector), bấm U: thuật toán chạy lại trên các điểm trong hộp (nới rộng) và giữ hướng cũ; Enter thay hộp, Esc giữ hộp cũ.
 
 Backend CVAT **không bị sửa**; toàn bộ thay đổi nằm ở UI (`cvat-ui`, `cvat-canvas3d`). Báo cáo kỹ thuật và kết quả đo: [N1-01C_FINAL_REPORT.md](N1-01C_FINAL_REPORT.md).
 
@@ -130,7 +131,17 @@ Thanh bên phải → **Appearance** → **Point color**: *Original*, *Height (z
 
 ### 4.4 Đổi phím tắt
 
-Phím **A** có tên *Auto cuboid mode* trong menu tài khoản (góc phải trên) → **Settings** → tab **Shortcuts**, đổi được như các phím khác của CVAT.
+Phím **A** có tên *Auto cuboid mode*, phím **U** có tên *Refit cuboid*, trong menu tài khoản (góc phải trên) → **Settings** → tab **Shortcuts**, đổi được như các phím khác của CVAT.
+
+### 4.5 Refit cuboid đang chọn (phím U)
+
+1. Chọn một cuboid (click vào hộp hoặc vào dòng của nó trong danh sách object). Hộp có thể đặt lệch, xoay lệch, sai kích thước.
+2. Bấm **U**. Một hộp nét đứt (màu theo mức tin cậy) hiện cạnh hộp cũ, hộp cũ chưa bị đổi.
+3. **Enter**: thay hộp cũ bằng hộp mới (Ctrl+Z để hoàn tác). **Esc**: giữ hộp cũ. **Y / Shift+Y**: xoay đề xuất 180° / 90°.
+
+Cách tính: chỉ dùng điểm trong hộp cũ nới rộng (1 m, và tối thiểu 20% kích thước, thêm phần bù cho yaw lệch tới 15°) cộng mặt đất xung quanh, nên không nhảy sang vật thể bên cạnh. Trục dài lấy theo yaw của hộp cũ, đầu / đuôi giữ như hộp cũ (cuboid đã xoay bằng Y vẫn giữ hướng). Khi chỉ thấy một phần chiều dài vật thể (xe tải, bus bị che một đầu), hộp đặt gần vị trí hộp cũ nhất mà vẫn chứa hết các điểm; khi đám điểm rộng hơn hẳn kích thước (dính vật bên cạnh), hộp nằm trong đám điểm, gần hộp cũ nhất. Kích thước lấy theo class của label (như click Auto). Hộp bị khoá, ẩn hoặc outside thì không refit được. Không có điểm, hoặc chỉ 1–4 điểm của vật thể trong hộp: báo lỗi, không đề xuất, hộp cũ giữ nguyên.
+
+Đề xuất tự huỷ khi đổi frame, chọn object khác, bắt đầu vẽ hoặc khi hộp cũ bị sửa trong lúc chờ.
 
 ---
 
@@ -177,7 +188,7 @@ Ghi chú:
 node n1-01c/tests/test_auto_cuboid.mjs
 ```
 
-Chạy 17 test thuật toán trên dữ liệu synthetic (không cần CVAT); kết quả ghi vào `n1-01c/results/synthetic_eval.*`.
+Chạy 19 test thuật toán trên dữ liệu synthetic, không cần CVAT (test 18, 18b là refit); kết quả ghi vào `n1-01c/results/synthetic_eval.*`.
 
 Đánh giá trên nuScenes (cần dữ liệu đã chuyển đổi):
 
@@ -186,6 +197,12 @@ python n1-01c/tools/nuscenes_prepare.py --root D:/Datasets/nuscenes-mini --versi
 ```
 ```powershell
 node n1-01c/tools/eval_offline.mjs --frames ../data/nuscenes_eval/frames.json --profile nuscenes --frame-step 4 --tag nuscenes_mini
+```
+
+Đánh giá refit (F1): mỗi hộp GT bị làm lệch có seed (tâm 0.5–1 m, z ±0.2 m, yaw ±15°, kích thước ±20%), rồi so lỗi trước / sau refit; kết quả `n1-01c/results/refit_<tag>.*`:
+
+```powershell
+node n1-01c/tools/eval_refit.mjs --frames ../data/nuscenes_eval/frames.json --tag nuscenes_mini
 ```
 
 ---
@@ -201,6 +218,10 @@ UI ghi các thao tác sau vào log sự kiện của CVAT (ClickHouse). Chỉ gh
 | Bấm Esc hoặc rời chế độ khi còn đề xuất | `debug:info` / `auto_cuboid_proposal` / `cancel` | frame |
 | Bắt đầu gọi detector | `debug:info` / `auto_cuboid_proposal` / `detecting` | frame (thời gian chờ = tới event `click` kế tiếp) |
 | Đặt hộp (Draw thường hoặc Enter ở Auto) | `draw:object` | `duration`, `autoCuboid` (confidence), `points` |
+| Bấm U (refit) ra đề xuất | `debug:info` / `auto_cuboid_proposal` / `refit` | confidence, số điểm, cảnh báo, `obj_id`, `from` (hộp cũ), `points` (đề xuất) |
+| Bấm Y, Shift+Y khi đang refit | `debug:info` / `auto_cuboid_proposal` / `turn`, `source: refit` | như trên |
+| Esc hoặc đề xuất refit tự huỷ | `debug:info` / `auto_cuboid_proposal` / `cancel`, `source: refit` | `reason` (escape, deselected, frame_changed, draw_started, object_changed) |
+| Enter ở refit | `resize:object` / `drag:object` như sửa tay | thêm `refit` (confidence), `refitTurns`, `duration` |
 | Sửa cuboid trong các view 3D | `drag:object` (chỉ di chuyển) hoặc `resize:object` / `cuboid3d` | `obj_id` = clientID, `kinds` (move / rotate / resize), `from`, `to` |
 
 `from` của lần sửa đầu tiên trùng với `points` của `draw:object`, nên nối được các lần sửa với hộp vừa đặt.
