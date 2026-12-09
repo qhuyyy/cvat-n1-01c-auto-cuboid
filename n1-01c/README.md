@@ -210,13 +210,13 @@ Yêu cầu: container `cvat_vector` phải đang chạy. Trình duyệt gửi lo
 Quy trình đầy đủ cho thành viên (cài đặt, tạo task, smoke test, phiên đo, gửi gói): [STUDY.md](STUDY.md). Với task tạo bằng `make_nuscenes_task.py --study`, script tự biết job nào là bộ S1/S2/S3 và cách gán của từng người:
 
 ```powershell
-node n1-01c/tools/study_export.mjs --plan --member TV1 --task <task_id>
+node n1-01c/tools/study_export.mjs --plan --member TV2 --task <task_id>
 ```
 ```powershell
 node n1-01c/tools/study_export.mjs --check --task <task_id> --minutes 60
 ```
 ```powershell
-node n1-01c/tools/study_export.mjs --member TV1 --task <task_id> --sheet sheet.csv
+node n1-01c/tools/study_export.mjs --member TV2 --task <task_id> --sheet sheet.csv
 ```
 
 `--plan` in thứ tự các job và cách gán; `--check` là smoke test; lệnh cuối xuất kết quả. Script chỉ đọc ClickHouse và DB, không ghi gì vào CVAT. Với job khác, thay `--task` bằng `--jobs 101:S1:manual,102:S2:geometric,...` (phương thức: `manual | geometric | detector | practice`).

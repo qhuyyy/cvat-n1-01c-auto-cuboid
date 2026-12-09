@@ -1,6 +1,8 @@
 # N1-01C: hướng dẫn phiên đo người dùng (cho thành viên)
 
-Mỗi thành viên tự chạy CVAT trên máy mình, gán nhãn 3 frame bằng 3 cách khác nhau, rồi gửi một file zip về cho trưởng nhóm. Log thao tác được CVAT ghi tự động. Bạn chỉ cần làm đúng các bước dưới đây.
+Người gán trong phiên đo: **TV2, TV3, TV4, TV5**. Mỗi người tự chạy CVAT trên máy mình, gán nhãn 3 frame bằng 3 cách khác nhau, rồi gửi một file zip về cho trưởng nhóm (TV1). Log thao tác được CVAT ghi tự động. Bạn chỉ cần làm đúng các bước dưới đây.
+
+TV1 (trưởng nhóm, người viết tool) chỉ chạy pilot với `--member TV1`; gói pilot được đánh dấu `pilot` và không tính vào kết quả.
 
 | Phần | Thời gian (ước lượng) | Khi nào |
 |---|---|---|
@@ -28,10 +30,10 @@ Gặp lỗi ở bước nào thì dừng ở bước đó và báo trưởng nh�
 ```powershell
 git clone https://github.com/qhuyyy/cvat-n1-01c-auto-cuboid.git
 cd cvat-n1-01c-auto-cuboid
-git checkout n101c-study-v1.1
+git checkout n101c-study-v1.2
 ```
 
-Mọi người phải dùng đúng tag này. Không sửa file nào trong repo: script xuất sẽ ghi lại commit, và gói từ code đã sửa (`-dirty`) sẽ không được dùng.
+Mọi người phải dùng đúng tag này. **Ai đã cài bằng tag `n101c-study-v1.1`:** chỉ cần chạy `git fetch --tags` rồi `git checkout n101c-study-v1.2`, **không cần build lại** (bản v1.2 chỉ đổi phân công trong `study_export.mjs`, UI giữ nguyên). Smoke test đã qua ở v1.1 vẫn có giá trị. Không sửa file nào trong repo: script xuất sẽ ghi lại commit, và gói từ code đã sửa (`-dirty`) sẽ không được dùng.
 
 Kiểm tra thuật toán (không cần CVAT):
 
