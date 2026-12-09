@@ -10,7 +10,7 @@ import { Canvas3dController } from './canvas3dController';
 import { Listener, Master } from './master';
 import consts from './consts';
 import {
-    Canvas3dModel, DrawData, Mode, Planes, UpdateReasons, ViewType, AutoCuboidDrawData,
+    Canvas3dModel, DrawData, Mode, Planes, UpdateReasons, ViewType, AutoCuboidDrawData, AutoCuboidBatchItem,
 } from './canvas3dModel';
 import {
     createRotationHelper, removeRotationHelper,
@@ -149,6 +149,10 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
     private autoCuboidProposal: AutoCuboidResult | null = null;
     private autoCuboidStartedAt = 0;
     private autoCuboidClickId = 0;
+    // N1-01C F9: detector boxes of the frame proposed one by one
+    private autoCuboidBatch: {
+        items: AutoCuboidBatchItem[]; index: number; accepted: number; skipped: number; current: AutoCuboidBatchItem | null;
+    } | null = null;
     // N1-01C F1: refit of an existing cuboid, shown as a preview next to it until Enter (replace) or Esc (keep)
     private refitProposal: {
         clientID: number;
@@ -512,6 +516,8 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
 
         canvasPerspectiveView.addEventListener('dblclick', (e: MouseEvent): void => {
             e.preventDefault();
+            // F9 review: Enter / Esc only (a double click would end the review with a wrong label)
+            if (this.autoCuboidBatch && this.mode === Mode.DRAW) return;
             if (this.mode !== Mode.DRAW) {
                 const { perspective: viewType } = this.views;
                 viewType.rayCaster.renderer.setFromCamera(viewType.rayCaster.mouseVector, viewType.camera);
@@ -1064,6 +1070,8 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
 
     private onAutoCuboidClick = (event: MouseEvent): void => {
         if (!this.isAutoCuboidMode() || event.detail !== 1 || event.ctrlKey || event.button !== 0) return;
+        // F9 review: the proposals come from the detector, Enter / Esc / Y only
+        if (this.autoCuboidBatch) return;
         const config = this.model.data.drawData.autoCuboid;
         const seedIndex = this.pickCloudPointIndex(event);
         const positions = this.perspectiveCloud?.geometry?.getAttribute('position')?.array ?? new Float32Array();
@@ -1112,7 +1120,7 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
     };
 
     // trigger: what produced this proposal (a click on the cloud or a manual turn with Y / Shift+Y), for the event log
-    private showAutoCuboidResult(result: AutoCuboidResult, trigger: 'click' | 'turn' = 'click'): void {
+    private showAutoCuboidResult(result: AutoCuboidResult, trigger: 'click' | 'turn' | 'batch' = 'click'): void {
         if (result.points) {
             const [x, y, z, rx, ry, rz, sx, sy, sz] = result.points;
             this.cube.setPosition(x, y, z);
@@ -1130,7 +1138,14 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         this.dispatchEvent(new CustomEvent('canvas.autocuboid', {
             bubbles: false,
             cancelable: true,
-            detail: { ...this.summarizeAutoCuboid(result), trigger, points: result.points ? [...result.points] : null },
+            detail: {
+                ...this.summarizeAutoCuboid(result, this.batchConfig()),
+                trigger,
+                points: result.points ? [...result.points] : null,
+                ...(this.autoCuboidBatch ? {
+                    batch: { index: this.autoCuboidBatch.index, total: this.autoCuboidBatch.items.length },
+                } : {}),
+            },
         }));
     }
 
@@ -1143,11 +1158,19 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
         }
         const isEnter = event.code === 'Enter' || event.code === 'NumpadEnter';
         const isTurn = event.code === 'KeyY' && !event.ctrlKey && !event.altKey && !event.metaKey;
-        if (!isEnter && !isTurn) return;
+        // F9 review: Esc skips the box (instead of leaving the mode)
+        const isSkip = event.code === 'Escape' && !!this.autoCuboidBatch;
+        if (!isEnter && !isTurn && !isSkip) return;
         if (!this.views.perspective.renderer.domElement.isConnected) return;
         if (!this.isAutoCuboidMode() || !this.autoCuboidProposal) return;
         const target = event.target as HTMLElement | null;
         if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
+        if (isSkip) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) this.nextBatchProposal(false);
+            return;
+        }
 
         event.preventDefault();
         event.stopPropagation();
@@ -1172,13 +1195,88 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
                     },
                     continue: true,
                     duration: Date.now() - this.autoCuboidStartedAt,
-                    autoCuboid: this.summarizeAutoCuboid(proposal),
+                    autoCuboid: {
+                        ...this.summarizeAutoCuboid(proposal, this.batchConfig()),
+                        ...(this.autoCuboidBatch ? {
+                            batch: { index: this.autoCuboidBatch.index, total: this.autoCuboidBatch.items.length },
+                        } : {}),
+                    },
                 },
             }),
         );
         this.autoCuboidStartedAt = Date.now();
         this.resetAutoCuboidTemplate();
+        if (this.autoCuboidBatch) this.nextBatchProposal(true);
     };
+
+    // F9: the draw config of the current review item (its label and heading), else the draw config
+    private batchConfig(): AutoCuboidDrawData | undefined {
+        const config = this.model.data.drawData.autoCuboid;
+        const item = this.autoCuboidBatch?.current;
+        if (!config || !item) return config;
+        return { ...config, labelName: item.labelName, heading: item.heading ?? config.heading };
+    }
+
+    // F9: shows the next detector box of the review (after an accept or a skip of the current one);
+    // after the last one the review ends (the UI leaves the draw mode)
+    private nextBatchProposal(accepted: boolean | null): void {
+        const batch = this.autoCuboidBatch;
+        if (!batch) return;
+        if (accepted !== null && batch.current) {
+            if (accepted) {
+                batch.accepted++;
+            } else {
+                batch.skipped++;
+                const skipped = this.autoCuboidProposal;
+                this.dispatchEvent(new CustomEvent('canvas.autocuboid', {
+                    bubbles: false,
+                    cancelable: true,
+                    detail: {
+                        ...(skipped ? this.summarizeAutoCuboid(skipped, this.batchConfig()) : {}),
+                        trigger: 'batch_skip',
+                        batch: { index: batch.index, total: batch.items.length },
+                        points: skipped?.points ? [...skipped.points] : null,
+                        duration: Date.now() - this.autoCuboidStartedAt,
+                    },
+                }));
+                this.autoCuboidStartedAt = Date.now();
+                this.resetAutoCuboidTemplate();
+            }
+            batch.index++;
+        }
+        if (batch.index >= batch.items.length) {
+            this.endBatch('done');
+            return;
+        }
+        const item = batch.items[batch.index];
+        batch.current = item;
+        const config = this.batchConfig();
+        const positions = this.perspectiveCloud?.geometry?.getAttribute('position')?.array ?? new Float32Array();
+        const proposal = proposeFromDetection(item.detection, null, item.labelName, config?.detector?.options);
+        this.showAutoCuboidResult(
+            this.withGroundLock(positions, applyHeadingConvention(proposal, item.heading ?? config?.heading)),
+            'batch',
+        );
+    }
+
+    // F9: end of the review (all boxes seen, frame changed, mode left): the UI is told once
+    private endBatch(reason: 'done' | 'frame_changed' | 'cancelled'): void {
+        const batch = this.autoCuboidBatch;
+        if (!batch) return;
+        this.autoCuboidBatch = null;
+        this.dispatchEvent(new CustomEvent('canvas.autocuboid', {
+            bubbles: false,
+            cancelable: true,
+            detail: {
+                trigger: 'batch_done',
+                reason,
+                batch: {
+                    total: batch.items.length, accepted: batch.accepted, skipped: batch.skipped,
+                    unseen: batch.items.length - batch.index,
+                },
+            },
+        }));
+    }
 
     // ---------------------------------------------------------------------------------------------
     // N1-01C F1: refit of the selected cuboid. The proposal is a preview (the object is not changed);
@@ -1761,6 +1859,7 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
                 // a proposal belongs to the previous frame
                 this.resetAutoCuboidTemplate();
             }
+            this.endBatch('frame_changed');
 
             const onPCDLoadSuccess = (points: any): void => {
                 try {
@@ -1964,11 +2063,16 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
                     this.resetAutoCuboidTemplate();
                 }
             }
+            this.autoCuboidBatch = data.autoCuboid?.batch?.length && !Number.isInteger(data.redraw) && !data.initialState ? {
+                items: [...data.autoCuboid.batch], index: 0, accepted: 0, skipped: 0, current: null,
+            } : null;
 
             this.cube.setName('drawTemplate');
             this.clearRefitProposal('draw_started');
             this.deactivateObject();
             this.views[ViewType.PERSPECTIVE].scene.children[0].add(this.cube.perspective);
+            // F9: the first detector box of the review
+            if (this.autoCuboidBatch) this.nextBatchProposal(null);
         } else if (reason === UpdateReasons.OBJECTS_UPDATED) {
             this.setupObjectsIncremental(model.objects);
         } else if (reason === UpdateReasons.DRAG_CANVAS) {
@@ -2005,6 +2109,7 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
                     scene.remove(template);
                 }
                 this.autoCuboidProposal = null;
+                this.endBatch('cancelled');
             }
 
             if (this.mode === Mode.MERGE) {

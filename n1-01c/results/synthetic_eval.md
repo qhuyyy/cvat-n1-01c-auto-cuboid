@@ -1,6 +1,6 @@
 # N1-01C — synthetic algorithm test results
 
-Generated: 2026-12-09T10:28:21.559Z. **Dataset: SYNTHETIC** (simulated 32-beam LiDAR, `n1-01c/tools/lidar_sim.mjs`). Not nuScenes.
+Generated: 2026-12-09T11:14:14.437Z. **Dataset: SYNTHETIC** (simulated 32-beam LiDAR, `n1-01c/tools/lidar_sim.mjs`). Not nuScenes.
 
 | Test | Expected | Status | Conf. | Points | Yaw err (°, mod 180) | Center err XY (m) | Center err Z (m) | |ΔL|,|ΔW|,|ΔH| (m) | Pass |
 |---|---|---|---|---:|---:|---:|---:|---|---|
@@ -26,5 +26,6 @@ Generated: 2026-12-09T10:28:21.559Z. **Dataset: SYNTHETIC** (simulated 32-beam L
 | 18. Refit of a perturbed box (24 cars) | Closer to GT, heading kept; hidden: none | ok | medium | 83 | 0.1 | 0.933 | 0.057 | 0.21, 0.10, 0.12 | PASS (better=22/23, flips=0, wrong=0, hidden (no box expected)=1, cXY 0.78→0.22 m, yaw 6.6→0.3°) |
 | 18b. Refit: empty box / heading kept | No proposal on empty box; 180° kept | ok | high | 304 | 0.13 | 0.068 | 0.051 | 0.21, 0.10, 0.12 | PASS (empty=no_point, far=no_point, seed=true, turnedYaw=179.9°) |
 | 19. Ground lock of proposals (F2) | Bottom on the ground; kept without ground / tilted / far | ok | high | 298 | 1.2 | 0.075 | 0.06 | 0.21, 0.10, 0.12 | PASS (floating -0.40 m, sunken +0.30 m, bottom err 0.000 m, no ground=few_ground_points, tilted=tilted, far=too_far, proposal dz=0.01 m (371 ground pts)) |
+| 20. Review detections: selection (logic) | Score/range/label/annotated filters, nearest first | ok | high | 0 |  |  |  |  | PASS (order=pedestrian@5,truck@-9,car@20, skipped={"lowScore":1,"farAway":1,"noLabel":1,"annotated":1}) |
 
 Dimension errors come only from the prior vs the GT size (prior mode). Warnings per case are in the JSON file.

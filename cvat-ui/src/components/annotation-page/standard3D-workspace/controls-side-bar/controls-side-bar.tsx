@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-import React from 'react';
+import React, { useRef } from 'react';
 import Layout from 'antd/lib/layout';
 import message from 'antd/lib/message';
 import { ActiveControl } from 'reducers';
@@ -33,7 +33,7 @@ import { filterApplicableForType } from 'utils/filter-applicable-labels';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { ShortcutScope } from 'utils/enums';
 import { registerComponentShortcuts } from 'actions/shortcuts-actions';
-import { startAutoCuboid, refitAutoCuboid } from 'utils/auto-cuboid-start';
+import { startAutoCuboid, refitAutoCuboid, startDetectionReview } from 'utils/auto-cuboid-start';
 
 interface Props {
     keyMap: KeyMap;
@@ -45,6 +45,7 @@ interface Props {
     activeLabelID: number | null;
     activatedStateID: number | null;
     states: any[];
+    frame: number;
     repeatDrawShape(): void;
     redrawShape(): void;
     pasteShape(): void;
@@ -81,6 +82,14 @@ const componentShortcuts: Record<string, KeyMapItem> = {
         description: 'Fit the selected cuboid again on the points inside it (auto cuboid settings of its label); ' +
             'the proposal replaces the cuboid with Enter, Esc keeps the cuboid',
         sequences: ['u'],
+        scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
+    },
+    // N1-01C F9
+    REVIEW_DETECTIONS_STANDARD_3D_CONTROLS: {
+        name: 'Review detections',
+        description: 'Run the 3D detector on the frame and propose its boxes one by one (score >= 0.5, within 30 m, ' +
+            'not annotated yet): Enter accepts, Esc skips, Y turns 180°',
+        sequences: ['shift+a'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
     },
     SWITCH_REDRAW_MODE_STANDARD_3D_CONTROLS: {
@@ -136,6 +145,7 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         activeLabelID,
         activatedStateID,
         states,
+        frame,
         onAutoCuboidStart,
         redrawShape,
         repeatDrawShape,
@@ -177,6 +187,31 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         if (!label || typeof label.id !== 'number') return;
         startAutoCuboid(canvasInstance, label.name, jobInstance);
         onAutoCuboidStart(label.id);
+    };
+
+    // N1-01C F9: review of the detector boxes of the frame (pressed while drawing: stop, as Esc would)
+    const frameRef = useRef(frame);
+    frameRef.current = frame;
+    const reviewPending = useRef(false);
+    const handleReviewDetections = (event: KeyboardEvent | undefined): void => {
+        preventDefault(event);
+        if (activeControl === ActiveControl.DRAW_CUBOID) {
+            canvasInstance.cancel();
+            return;
+        }
+        if (activeControl !== ActiveControl.CURSOR || reviewPending.current) return;
+        const label = applicableLabels.find((item) => item.id === activeLabelID) ?? applicableLabels[0];
+        if (!label || typeof label.id !== 'number') return;
+        const labelID = label.id;
+        const startFrame = frame;
+        reviewPending.current = true;
+        startDetectionReview(
+            canvasInstance, label.name, jobInstance, frame, states, () => frameRef.current === startFrame,
+        ).then((started) => {
+            if (started) onAutoCuboidStart(labelID);
+        }).finally(() => {
+            reviewPending.current = false;
+        });
     };
 
     // N1-01C F1: refit of the selected cuboid (the canvas shows the proposal, Enter / Esc decide)
@@ -286,6 +321,9 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         },
         REFIT_CUBOID_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
             handleRefitCuboid(event);
+        },
+        REVIEW_DETECTIONS_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
+            handleReviewDetections(event);
         },
     } : { ...handlers };
 

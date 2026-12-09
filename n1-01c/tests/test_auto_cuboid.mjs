@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
     estimateCuboid, angularDistance, pickDetection, proposeFromDetection,
     rotateProposal, turnProposalManually, applyHeadingConvention, refitCuboid, refitSeedIndex,
-    groundLockCuboid, groundLockProposal,
+    groundLockCuboid, groundLockProposal, selectBatchDetections,
 } from '../../cvat-canvas3d/src/typescript/autoCuboid.ts';
 import { computePointColors, valueRange, rainbow } from '../../cvat-canvas3d/src/typescript/pointColors.ts';
 import { simulate, clickNearCenter, mulberry32 } from '../tools/lidar_sim.mjs';
@@ -415,6 +415,29 @@ const refitRows = [];
         evaluate(locked, gt, sim.groundZ), pass,
         `floating ${floating.dz.toFixed(2)} m, sunken +${sunken.dz.toFixed(2)} m, bottom err ${bottomErr(floating).toFixed(3)} m, ` +
         `no ground=${kept.reason}, tilted=${tilted.reason}, far=${far.reason}, proposal dz=${locked.groundLock?.dz.toFixed(2)} m (${locked.groundLock?.support} ground pts)`);
+}
+
+// ---------- 20. F9 review of detector boxes: selection (logic) ----------
+{
+    const det = (x, y, score, label = 'car') => ({ x, y, z: -1, l: 4.5, w: 1.9, h: 1.6, yaw: 0, score, label });
+    const dets = [
+        det(20, 0, 0.9), // kept (3rd nearest)
+        det(5, 1, 0.8, 'pedestrian'), // kept (nearest)
+        det(8, 0, 0.45), // score < 0.5
+        det(40, 0, 0.95), // beyond 30 m
+        det(10, 3, 0.7, 'traffic_cone'), // no job label
+        det(12, -6, 0.9), // already annotated (inside an existing footprint)
+        det(-9, 2, 0.6, 'truck'), // kept (2nd nearest)
+    ];
+    const existing = [[12.8, -6.2, -1, 0, 0, 0.1, 4.6, 1.9, 1.6]];
+    const jobLabels = ['car', 'truck', 'pedestrian'];
+    const { selected, skipped } = selectBatchDetections(dets, existing, (cls) => jobLabels.includes(cls));
+    const order = selected.map((d) => `${d.label}@${d.x}`).join(',');
+    const pass = order === 'pedestrian@5,truck@-9,car@20' && skipped.lowScore === 1 && skipped.farAway === 1 &&
+        skipped.noLabel === 1 && skipped.annotated === 1;
+    record('20. Review detections: selection (logic)', 'Score/range/label/annotated filters, nearest first',
+        { status: 'ok', confidence: 'high', clusterSize: 0, warnings: [], diagnostics: { elapsedMs: 0 } }, null, pass,
+        `order=${order}, skipped=${JSON.stringify(skipped)}`);
 }
 
 const summary = { generatedAt: new Date().toISOString(), dataset: 'SYNTHETIC (lidar_sim.mjs)', refit: refitRows, priors: PRIORS, gtSizes: GT_SIZE, rows, sweep, failures };
