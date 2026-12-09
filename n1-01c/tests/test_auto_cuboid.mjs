@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
     estimateCuboid, angularDistance, pickDetection, proposeFromDetection,
     rotateProposal, turnProposalManually, applyHeadingConvention, refitCuboid, refitSeedIndex,
+    groundLockCuboid, groundLockProposal,
 } from '../../cvat-canvas3d/src/typescript/autoCuboid.ts';
 import { computePointColors, valueRange, rainbow } from '../../cvat-canvas3d/src/typescript/pointColors.ts';
 import { simulate, clickNearCenter, mulberry32 } from '../tools/lidar_sim.mjs';
@@ -379,6 +380,41 @@ const refitRows = [];
     const pass = empty.points === null && empty.status !== 'ok' && nowhere.points === null && seedOk && keepsTurn;
     record('18b. Refit: empty box / heading kept', 'No proposal on empty box; 180° kept', turned, evaluate(turned, sim.boxes[0], sim.groundZ), pass,
         `empty=${empty.status}, far=${nowhere.status}, seed=${seedOk}, turnedYaw=${(turned.yaw / DEG).toFixed(1)}°`);
+}
+
+// ---------- 19. F2 ground lock (proposals put on the ground next to them) ----------
+{
+    const sim = simulate({ boxes: [box('car', 10, 0, 0.3)] }, { seed: 7 });
+    const gt = sim.boxes[0];
+    const base = [gt.cx, gt.cy, gt.cz, 0, 0, gt.yaw, gt.l, gt.w, gt.h];
+    const floating = groundLockCuboid(sim.positions, [...base.slice(0, 2), gt.cz + 0.4, ...base.slice(3)]);
+    const sunken = groundLockCuboid(sim.positions, [...base.slice(0, 2), gt.cz - 0.3, ...base.slice(3)]);
+    const bottomErr = (r) => Math.abs(r.points[2] - r.points[8] / 2 - sim.groundZ);
+    const keepsRest = (r, src) => [0, 1, 3, 4, 5, 6, 7, 8].every((i) => r.points[i] === src[i]);
+    const floatingOk = floating.applied && bottomErr(floating) < 0.05 && keepsRest(floating, base);
+    const sunkenOk = sunken.applied && bottomErr(sunken) < 0.05;
+    // no ground around (ground points removed): the cuboid is kept
+    const noGround = [];
+    for (let i = 0; i < sim.positions.length / 3; i++) {
+        if (sim.positions[i * 3 + 2] > sim.groundZ + 0.15) noGround.push(sim.positions[i * 3], sim.positions[i * 3 + 1], sim.positions[i * 3 + 2]);
+    }
+    const kept = groundLockCuboid(Float32Array.from(noGround), [...base.slice(0, 2), gt.cz + 0.4, ...base.slice(3)]);
+    const keptOk = !kept.applied && kept.reason === 'few_ground_points' && kept.points[2] === gt.cz + 0.4;
+    // tilted cuboid and a ground far from the cuboid: kept
+    const tilted = groundLockCuboid(sim.positions, [gt.cx, gt.cy, gt.cz + 0.4, 0.2, 0, gt.yaw, gt.l, gt.w, gt.h]);
+    const far = groundLockCuboid(sim.positions, [gt.cx, gt.cy, gt.cz + 1.6, 0, 0, gt.yaw, gt.l, gt.w, gt.h]);
+    const othersOk = tilted.reason === 'tilted' && !tilted.applied && far.reason === 'too_far' && !far.applied;
+    // a proposal (refit of a raised box): only z changes, the reason is recorded
+    const refit = refitCuboid(sim.positions, [gt.cx + 0.6, gt.cy - 0.3, gt.cz + 0.5, 0, 0, gt.yaw + 0.15, 4.4, 1.85, 1.6], PRIORS.car);
+    const locked = groundLockProposal(sim.positions, refit);
+    const proposalOk = !!refit.points && !!locked.groundLock && locked.points[0] === refit.points[0] &&
+        locked.points[5] === refit.points[5] && locked.center[2] === locked.points[2] &&
+        Math.abs(locked.points[2] - locked.points[8] / 2 - sim.groundZ) < 0.05;
+    const pass = floatingOk && sunkenOk && keptOk && othersOk && proposalOk;
+    record('19. Ground lock of proposals (F2)', 'Bottom on the ground; kept without ground / tilted / far', locked,
+        evaluate(locked, gt, sim.groundZ), pass,
+        `floating ${floating.dz.toFixed(2)} m, sunken +${sunken.dz.toFixed(2)} m, bottom err ${bottomErr(floating).toFixed(3)} m, ` +
+        `no ground=${kept.reason}, tilted=${tilted.reason}, far=${far.reason}, proposal dz=${locked.groundLock?.dz.toFixed(2)} m (${locked.groundLock?.support} ground pts)`);
 }
 
 const summary = { generatedAt: new Date().toISOString(), dataset: 'SYNTHETIC (lidar_sim.mjs)', refit: refitRows, priors: PRIORS, gtSizes: GT_SIZE, rows, sweep, failures };

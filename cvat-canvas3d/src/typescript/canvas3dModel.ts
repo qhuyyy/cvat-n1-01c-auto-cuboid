@@ -103,6 +103,8 @@ export interface Configuration {
     orientationVisibility: OrientationVisibility;
     // N1-01C: point colors by height / distance (display only)
     pointColorMode?: PointColorMode;
+    // N1-01C F2: auto cuboid / refit proposals are put on the ground next to them (off by default)
+    groundLock?: boolean;
 }
 
 export enum UpdateReasons {
@@ -228,6 +230,7 @@ export class Canvas3dModelImpl extends MasterImpl implements Canvas3dModel {
                     z: false,
                 },
                 pointColorMode: 'original',
+                groundLock: false,
             },
             isFrameUpdating: false,
             nextSetupRequest: null,
@@ -425,6 +428,10 @@ export class Canvas3dModelImpl extends MasterImpl implements Canvas3dModel {
     }
 
     public configure(configuration: Partial<Configuration>): void {
+        if (typeof configuration.groundLock === 'boolean') {
+            this.data.configuration.groundLock = configuration.groundLock;
+        }
+
         if (typeof configuration.shapeOpacity === 'number') {
             this.data.configuration.shapeOpacity = Math.max(0, Math.min(configuration.shapeOpacity, 100));
         }

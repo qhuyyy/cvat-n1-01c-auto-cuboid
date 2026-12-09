@@ -6,6 +6,7 @@
 // class size prior (editable), profile, size mode and the "Auto (click)" button.
 
 import React, { useState } from 'react';
+import { useSelector } from 'react-redux';
 import { Row, Col } from 'antd/lib/grid';
 import Button from 'antd/lib/button';
 import InputNumber from 'antd/lib/input-number';
@@ -20,6 +21,9 @@ import {
     HeadingMode, FrontAxis,
 } from 'utils/auto-cuboid-priors';
 import { getDetectorSettings, setDetectorSettings } from 'utils/auto-cuboid-detector';
+import { isGroundLockOn, setGroundLock } from 'utils/ground-lock-settings';
+import { CombinedState } from 'reducers';
+import { Canvas3d } from 'cvat-canvas3d-wrapper';
 
 interface Props {
     labelName: string | null;
@@ -56,6 +60,13 @@ function AutoCuboidSettings(props: Props): JSX.Element {
     const detector = getDetectorSettings();
     const heading = labelName ? resolveHeadingMode(labelName) : null;
     const frontAxis = getFrontAxis();
+    const groundLock = isGroundLockOn();
+    const canvasInstance = useSelector((state: CombinedState) => state.annotation.canvas.instance);
+    const onGroundLock = (value: boolean): void => {
+        setGroundLock(value);
+        if (canvasInstance instanceof Canvas3d) canvasInstance.configure({ groundLock: value });
+        refresh();
+    };
 
     const onChangeDimension = (key: keyof CuboidDimensions, value: number | string | null): void => {
         if (!labelName || !prior || value === null || !Number.isFinite(+value) || +value <= 0) return;
@@ -218,6 +229,26 @@ function AutoCuboidSettings(props: Props): JSX.Element {
                             className='cvat-auto-cuboid-detector'
                             checked={detector.enabled}
                             onChange={(value: boolean) => { setDetectorSettings({ enabled: value }); refresh(); }}
+                        />
+                    </Col>
+                </Row>
+            </CVATTooltip>
+            <CVATTooltip
+                title={'Put the bottom of each proposal (Auto click and refit with U) on the ground next to it. ' +
+                    'Only with enough ground points around the object (mostly within about 20 m); otherwise the ' +
+                    'height is kept. The preview shows the result before Enter. Hand-drawn or moved cuboids are ' +
+                    'not changed.'}
+            >
+                <Row justify='space-between' align='middle'>
+                    <Col>
+                        <Text className='cvat-text-color'>Ground lock</Text>
+                    </Col>
+                    <Col>
+                        <Switch
+                            size='small'
+                            className='cvat-auto-cuboid-ground-lock'
+                            checked={groundLock}
+                            onChange={onGroundLock}
                         />
                     </Col>
                 </Row>
