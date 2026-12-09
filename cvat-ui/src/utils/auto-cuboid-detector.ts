@@ -12,6 +12,11 @@ import type { AutoCuboidDetection } from 'cvat-canvas3d-wrapper';
 
 const core = getCore();
 const STORAGE_KEY = 'cvat.n101c.autoCuboidDetector';
+// set once the annotator has used the detector in this browser (review or click with the detector): from then on
+// the frames are detected in advance (prefetchDetections)
+const USED_KEY = 'cvat.n101c.detectorUsed';
+// frames kept in memory (the oldest are dropped)
+const CACHE_SIZE = 30;
 export const DEFAULT_DETECTOR_FUNCTION = 'n101c-centerpoint';
 export const DETECTOR_THRESHOLD = 0.3;
 
@@ -57,10 +62,28 @@ function toDetection(shape: any, labelNames: Map<number, string>): AutoCuboidDet
 
 const cache = new Map<string, Promise<AutoCuboidDetection[]>>();
 
-export function getFrameDetections(job: Job, frame: number, functionId: string): Promise<AutoCuboidDetection[]> {
+function isDetectorUsed(): boolean {
+    try {
+        return window.localStorage.getItem(USED_KEY) === 'true';
+    } catch {
+        return false;
+    }
+}
+
+// prefetch: a request made in advance, not by the annotator (does not mark the detector as used)
+export function getFrameDetections(
+    job: Job, frame: number, functionId: string, prefetch = false,
+): Promise<AutoCuboidDetection[]> {
+    if (!prefetch && !isDetectorUsed()) {
+        try { window.localStorage.setItem(USED_KEY, 'true'); } catch { /* storage unavailable: no prefetch */ }
+    }
     const key = `${functionId}:${job.id}:${frame}`;
     let request = cache.get(key);
-    if (!request) {
+    if (request) {
+        // most recently used last
+        cache.delete(key);
+        cache.set(key, request);
+    } else {
         const labelNames = new Map<number, string>(job.labels.map((label) => [label.id as number, label.name]));
         request = core.lambda.call(
             job.taskId,
@@ -74,6 +97,24 @@ export function getFrameDetections(job: Job, frame: number, functionId: string):
         // a failed request is not kept: the next click asks again
         request.catch(() => cache.delete(key));
         cache.set(key, request);
+        while (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
     }
     return request;
+}
+
+// N1-01C: detection in advance of the shown frame and the next one, once the detector has been used in this
+// browser (or "Use 3D detector" is on). It hides the start of the detector function (20-30 s for the first
+// request after a restart) and the request time of a frame (2-3 s) when the annotator reaches it. The boxes stay
+// in memory (never saved); a failed request is dropped silently and made again when the annotator asks for it.
+let prefetchChain: Promise<unknown> = Promise.resolve();
+export function prefetchDetections(job: Job | null | undefined, frame: number): void {
+    const settings = getDetectorSettings();
+    if (!job || !(settings.enabled || isDetectorUsed())) return;
+    const frames = [frame, frame + 1].filter((f) => f >= job.startFrame && f <= job.stopFrame);
+    for (const f of frames) {
+        // one request at a time (the shown frame first): the server is not flooded when frames are skipped fast
+        prefetchChain = prefetchChain
+            .then(() => getFrameDetections(job, f, settings.functionId, true))
+            .catch(() => undefined);
+    }
 }

@@ -35,9 +35,9 @@ import {
 import getHiddenZLayers from 'utils/get-hidden-z-layers';
 import { shallowEqual } from 'utils/redux';
 import {
-    OrientationVisibility, CameraAction, Canvas3d, ViewsDOM, CanvasMode,
+    OrientationVisibility, CameraAction, Canvas3d, ViewsDOM,
 } from 'cvat-canvas3d-wrapper';
-import { getDetectorSettings, getFrameDetections } from 'utils/auto-cuboid-detector';
+import { prefetchDetections } from 'utils/auto-cuboid-detector';
 
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { EventScope } from 'cvat-logger';
@@ -50,7 +50,6 @@ import { registerComponentShortcuts } from 'actions/shortcuts-actions';
 import { subKeyMap } from 'utils/component-subkeymap';
 import { scrollAndExpandState } from 'utils/objects-sidebar';
 import { getPointColorMode } from 'utils/point-color-settings';
-import { isGroundLockOn } from 'utils/ground-lock-settings';
 import { findLabelForClass } from 'utils/auto-cuboid-priors';
 
 const cvat = getCore();
@@ -730,29 +729,65 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
     // N1-01C: status of the auto cuboid estimation
     const onCanvasAutoCuboid = (event: CustomEvent): void => {
         const detail = event.detail || {};
-        // N1-01C F2: what the ground lock did with this proposal (null when the ground lock is off)
-        const groundNote = (): string | null => {
-            const lock = detail.groundLock;
-            if (!lock) return null;
-            if (lock.applied) return `put on the ground (${lock.dz > 0 ? '+' : ''}${lock.dz.toFixed(2)} m)`;
-            if (lock.reason === 'unchanged') return 'already on the ground';
-            if (lock.reason === 'few_ground_points') return 'ground lock: too few ground points, height kept';
-            if (lock.reason === 'too_far') return 'ground lock: ground too far from the cuboid, height kept';
-            if (lock.reason === 'tilted') return 'ground lock: tilted cuboid, height kept';
-            return null;
-        };
         const statusKey = 'cvat-auto-cuboid-status';
-        // N1-01C F1: refit of an existing cuboid (U): proposal, manual turn, discarded
-        if (detail.trigger === 'refit_cancel') {
+        // N1-01C F-3: the detector box proposed as a replacement of a cuboid (U): shown, turned, discarded
+        if (detail.trigger === 'replace_cancel') {
             jobInstance.logger.log(EventScope.debugInfo, {
                 obj_name: 'auto_cuboid_proposal',
                 obj_val: 'cancel',
-                source: 'refit',
+                source: 'replace',
                 reason: detail.reason ?? null,
                 obj_id: detail.clientID ?? null,
+                label: detail.labelName ?? null,
                 frame,
             });
             message.destroy(statusKey);
+            return;
+        }
+        if (detail.replace) {
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: detail.trigger,
+                ...(detail.trigger === 'turn' ? { source: 'replace' } : {}),
+                confidence: detail.confidence,
+                label: detail.labelName ?? null,
+                obj_id: detail.clientID ?? null,
+                score: detail.detector?.score ?? null,
+                quarterTurns: detail.manualQuarterTurns ?? 0,
+                from: detail.from ?? null,
+                points: detail.points ?? null,
+                frame,
+            });
+            const yawDeg = typeof detail.yaw === 'number' ? ((detail.yaw * 180) / Math.PI).toFixed(1) : '?';
+            const d = detail.dimensions || {};
+            const size = [d.length, d.width, d.height]
+                .map((v: number) => (typeof v === 'number' ? v.toFixed(2) : '?')).join(' x ');
+            const turned = detail.manualQuarterTurns ? `, turned ${detail.manualQuarterTurns * 90}° by hand` : '';
+            message.info({
+                key: statusKey,
+                duration: 0,
+                content: `Snap to detector: ${detail.detector?.label ?? 'box'} (score ` +
+                    `${typeof detail.detector?.score === 'number' ? detail.detector.score.toFixed(2) : '?'}), ` +
+                    `${size} m, yaw ${yawDeg}°${turned}. Enter: replace the cuboid, Esc: keep it, Y: turn 180°`,
+            });
+            return;
+        }
+        // N1-01C F-5: Shift+Esc in the review: the last skipped box shown again
+        if (detail.trigger === 'batch_back') {
+            if (detail.status === 'nothing_skipped') {
+                message.info({
+                    key: statusKey, content: 'Review detections: no skipped box to go back to', duration: 2,
+                });
+                return;
+            }
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: 'batch_back',
+                label: detail.labelName ?? null,
+                batchIndex: detail.batch?.index ?? null,
+                score: detail.score ?? null,
+                frame,
+            });
             return;
         }
         // N1-01C F9: review of the detector boxes: skipped box, end of the review
@@ -797,53 +832,6 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             }
             return;
         }
-        if (detail.trigger === 'refit' && typeof detail.status === 'string' && detail.status.startsWith('refit_')) {
-            message.warning({
-                key: statusKey,
-                content: detail.status === 'refit_locked' ?
-                    'Refit: the cuboid is locked, hidden or outside' :
-                    'Refit: not available now (finish the current action, wait for the point cloud)',
-            });
-            return;
-        }
-        if (detail.trigger === 'refit' || (detail.trigger === 'turn' && detail.refit)) {
-            jobInstance.logger.log(EventScope.debugInfo, {
-                obj_name: 'auto_cuboid_proposal',
-                obj_val: detail.trigger,
-                ...(detail.trigger === 'turn' ? { source: 'refit' } : {}),
-                status: detail.status,
-                confidence: detail.confidence,
-                label: detail.labelName ?? null,
-                clusterSize: detail.clusterSize ?? null,
-                quarterTurns: detail.manualQuarterTurns ?? 0,
-                warnings: detail.warnings ?? [],
-                groundLock: detail.groundLock ?? null,
-                obj_id: detail.clientID ?? null,
-                from: detail.from ?? null,
-                points: detail.points ?? null,
-                frame,
-            });
-            if (!Array.isArray(detail.points)) {
-                message.error({
-                    key: statusKey,
-                    content: detail.status === 'insufficient_points' ?
-                        'Refit: too few object points inside the cuboid, the cuboid is kept' :
-                        'Refit: no object point inside the cuboid (move it onto the object first)',
-                });
-                return;
-            }
-            const yawDeg = typeof detail.yaw === 'number' ? ((detail.yaw * 180) / Math.PI).toFixed(1) : '?';
-            const turned = detail.manualQuarterTurns ? `, turned ${detail.manualQuarterTurns * 90}° by hand` : '';
-            const ground = groundNote() ? `, ${groundNote()}` : '';
-            const content = `Refit (${detail.confidence} confidence): ${detail.clusterSize} pts, yaw ${yawDeg}°` +
-                `${turned}${ground}. Enter: replace the cuboid, Esc: keep it, Y: turn 180°`;
-            if (detail.confidence === 'low') {
-                message.warning({ key: statusKey, content: `Low confidence. ${content}`, duration: 0 });
-            } else {
-                message.success({ key: statusKey, content, duration: 0 });
-            }
-            return;
-        }
         if (detail.status === 'detecting') {
             // N1-01C: start of a detector request, the next 'click' proposal ends it (machine waiting time)
             jobInstance.logger.log(EventScope.debugInfo, {
@@ -865,8 +853,11 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 clusterSize: detail.clusterSize ?? null,
                 quarterTurns: detail.manualQuarterTurns ?? 0,
                 warnings: detail.warnings ?? [],
-                groundLock: detail.groundLock ?? null,
-                ...(detail.batch ? { batchIndex: detail.batch.index, batchTotal: detail.batch.total } : {}),
+                ...(detail.batch ? {
+                    batchIndex: detail.batch.index,
+                    batchTotal: detail.batch.total,
+                    headingFromPrevious: !!detail.batch.headingFromPrevious,
+                } : {}),
                 points: detail.points ?? null,
                 frame,
             });
@@ -897,7 +888,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
         if (detail.heading?.mode === 'axis') notes.push('heading: axis only');
         if (detail.heading?.mode === 'fixed') notes.push('heading: none, yaw 0');
         if (detail.manualQuarterTurns) notes.push(`turned ${detail.manualQuarterTurns * 90}° by hand`);
-        if (groundNote()) notes.push(groundNote() as string);
+        if (detail.batch?.headingFromPrevious) notes.push('heading turned to match the previous frame');
         const yawDeg = typeof detail.yaw === 'number' ? ((detail.yaw * 180) / Math.PI).toFixed(1) : '?';
         const head = detail.source === 'detector' ?
             `${detail.labelName ?? 'Object'}: detector box (score ${detail.detector.score.toFixed(2)}), yaw ${yawDeg}°` :
@@ -916,7 +907,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             message.info({
                 key,
                 content: `Review ${detail.batch.index + 1} / ${detail.batch.total}. ${head}${pos}${tail}. ` +
-                    'Enter: accept and next, Esc: skip, Y: turn 180°',
+                    'Enter: accept and next, Esc: skip, Shift+Esc: back to the last skipped, Y: turn 180°',
                 duration: 0,
             });
         } else if (detail.confidence === 'low') {
@@ -985,10 +976,21 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
 
     const onCanvasEditDone = (event: any): void => {
         const { onUpdateAnnotations } = props;
-        const { state, points, refit } = event.detail;
-        if (refit) {
-            // N1-01C F1: the refit proposal was accepted (Enter), its status message is outdated
+        const { state, points, replace } = event.detail;
+        if (replace) {
+            // N1-01C F-3: the detector box replaced the cuboid (Enter): accepted proposal, status message outdated
             message.destroy('cvat-auto-cuboid-status');
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: 'accept',
+                source: 'replace',
+                obj_id: state.clientID,
+                label: replace.labelName ?? null,
+                score: replace.detector?.score ?? null,
+                quarterTurns: replace.manualQuarterTurns ?? 0,
+                duration: replace.duration ?? null,
+                frame,
+            });
         }
         // N1-01C (event log for the user study): one event per edit of a cuboid in the 3D views,
         // classified by what changed (position, rotation, size); "from" / "to" link the edits of one object
@@ -1013,11 +1015,6 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 kinds,
                 from: previous,
                 to: [...points],
-                ...(refit ? {
-                    refit: refit.confidence,
-                    refitTurns: refit.manualQuarterTurns ?? 0,
-                    duration: refit.duration ?? null,
-                } : {}),
                 frame: state.frame,
             });
         }
@@ -1059,13 +1056,11 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
         canvasInstance.activate(activatedStateID);
     }, [activatedStateID]);
 
-    // N1-01C: while drawing with the 3D detector, detect the new frame in advance (one request per frame)
+    // N1-01C: the shown frame and the next one are detected in advance (job opened, frame changed),
+    // once the 3D detector has been used in this browser
     useEffect(() => {
-        const detector = getDetectorSettings();
-        if (detector.enabled && jobInstance && canvasInstance.mode() === CanvasMode.DRAW) {
-            getFrameDetections(jobInstance, frame, detector.functionId).catch(() => {});
-        }
-    }, [frame]);
+        prefetchDetections(jobInstance, frame);
+    }, [frame, jobInstance]);
 
     useEffect(() => {
         let listener: EventListener | null = null;
@@ -1132,7 +1127,6 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             controlPointsSize,
             focusedObjectPadding,
             pointColorMode: getPointColorMode(),
-            groundLock: isGroundLockOn(),
         });
     }, [
         opacity, outlined, outlineColor,

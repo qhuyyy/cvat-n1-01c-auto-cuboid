@@ -7,9 +7,8 @@ Bản fork của CVAT 2.82.1-alpha, thêm cho **3D workspace**:
 - **Quy ước hướng:** chọn heading theo class (Front / back, Axis only, None), trục đầu xe (Front axis), xoay tay bằng Y / Shift+Y.
 - **Tô màu point cloud** theo độ cao (z) hoặc khoảng cách tới cảm biến (chỉ hiển thị, không đổi dữ liệu).
 - **Phím A:** bật / tắt chế độ auto cuboid như phím N của Draw cuboid.
-- **Refit (phím U):** chọn một cuboid có sẵn (vẽ tay, auto hay detector), bấm U: thuật toán chạy lại trên các điểm trong hộp (nới rộng) và giữ hướng cũ; Enter thay hộp, Esc giữ hộp cũ.
-- **Review detections (Shift+A):** detector đề xuất lần lượt mọi hộp trong frame (score ≥ 0,5, trong 30 m, chưa có cuboid), gần trước xa sau; Enter nhận và sang hộp tiếp, Esc bỏ qua.
-- **Ground lock (công tắc trong popover, mặc định tắt):** đặt đáy của đề xuất (click Auto và refit) xuống mặt đất đo quanh vật thể; chỉ khi đủ điểm mặt đất, nếu không giữ nguyên độ cao. Không đụng tới hộp vẽ tay hay hộp đang di chuyển.
+- **Review detections (Shift+A):** detector đề xuất lần lượt mọi hộp trong frame (score ≥ 0,4 với car / truck, ≥ 0,5 với class khác, trong 30 m, chưa có cuboid), gần trước xa sau; Enter nhận và sang hộp tiếp, Esc bỏ qua, Shift+Esc quay lại hộp vừa bỏ qua. Có thể thêm một lần các hộp score ≥ 0,8 sau khi xác nhận. Hộp car / truck / bus lấy hướng (đầu / đuôi) theo cuboid của frame trước.
+- **Snap to detector (U):** chọn một cuboid rồi bấm U, hộp detector trên vật đó hiện ra (nét đứt) để thay; Enter thay (Ctrl+Z hoàn tác), Esc giữ nguyên.
 
 Backend CVAT **không bị sửa**; toàn bộ thay đổi nằm ở UI (`cvat-ui`, `cvat-canvas3d`). Báo cáo kỹ thuật và kết quả đo: [N1-01C_FINAL_REPORT.md](N1-01C_FINAL_REPORT.md).
 
@@ -124,8 +123,7 @@ Mức tin cậy **low** nghĩa là hộp cần kiểm tra kỹ (ít điểm, b�
 | **Use 3D detector** | Dùng hộp của detector khi click (cần mục 5). Không có hộp ở chỗ click → quay về ước lượng hình học |
 | **Heading** | Theo class: *Front / back* (có đầu xe), *Axis only* (chỉ trục, ví dụ barrier), *None (yaw 0)* (ví dụ traffic cone) |
 | **Front axis** | Trục cục bộ của cuboid chỉ về đầu vật thể: +X (đỏ, mặc định), +Y (xanh lá), −X, −Y. Đặt theo guideline của dự án |
-| **Review detections** | Nút dưới Auto (click), phím Shift+A: duyệt lần lượt mọi hộp detector của frame. Xem mục 4.7 |
-| **Ground lock** | Mặc định tắt. Bật: đáy của mỗi đề xuất (click Auto, refit U) đặt lên mặt đất cạnh vật thể, hộp xem trước đã ở độ cao mới trước khi Enter. Xem mục 4.6 |
+| **Review detections** | Nút dưới Auto (click), phím Shift+A: duyệt lần lượt mọi hộp detector của frame. Xem mục 4.5 |
 
 Mọi tuỳ chọn và kích thước sửa tay được lưu trong `localStorage` của trình duyệt, theo từng người dùng / máy, chưa đồng bộ giữa các máy.
 
@@ -135,38 +133,32 @@ Thanh bên phải → **Appearance** → **Point color**: *Original*, *Height (z
 
 ### 4.4 Đổi phím tắt
 
-Phím **A** có tên *Auto cuboid mode*, phím **U** có tên *Refit cuboid*, phím **Shift+A** có tên *Review detections*, trong menu tài khoản (góc phải trên) → **Settings** → tab **Shortcuts**, đổi được như các phím khác của CVAT.
-
-### 4.5 Refit cuboid đang chọn (phím U)
-
-1. Chọn một cuboid (click vào hộp hoặc vào dòng của nó trong danh sách object). Hộp có thể đặt lệch, xoay lệch, sai kích thước.
-2. Bấm **U**. Một hộp nét đứt (màu theo mức tin cậy) hiện cạnh hộp cũ, hộp cũ chưa bị đổi.
-3. **Enter**: thay hộp cũ bằng hộp mới (Ctrl+Z để hoàn tác). **Esc**: giữ hộp cũ. **Y / Shift+Y**: xoay đề xuất 180° / 90°.
-
-Cách tính: chỉ dùng điểm trong hộp cũ nới rộng (1 m, và tối thiểu 20% kích thước, thêm phần bù cho yaw lệch tới 15°) cộng mặt đất xung quanh, nên không nhảy sang vật thể bên cạnh. Trục dài lấy theo yaw của hộp cũ, đầu / đuôi giữ như hộp cũ (cuboid đã xoay bằng Y vẫn giữ hướng). Khi chỉ thấy một phần chiều dài vật thể (xe tải, bus bị che một đầu), hộp đặt gần vị trí hộp cũ nhất mà vẫn chứa hết các điểm; khi đám điểm rộng hơn hẳn kích thước (dính vật bên cạnh), hộp nằm trong đám điểm, gần hộp cũ nhất. Kích thước lấy theo class của label (như click Auto). Hộp bị khoá, ẩn hoặc outside thì không refit được. Không có điểm, hoặc chỉ 1–4 điểm của vật thể trong hộp: báo lỗi, không đề xuất, hộp cũ giữ nguyên.
-
-Đề xuất tự huỷ khi đổi frame, chọn object khác, bắt đầu vẽ hoặc khi hộp cũ bị sửa trong lúc chờ.
-
-### 4.6 Ground lock (khoá đề xuất xuống mặt đất)
-
-Bật công tắc **Ground lock** trong popover Draw cuboid. Từ đó mỗi đề xuất mới (click Auto, kể cả hộp detector, và refit U) được đặt đáy xuống mặt đất: mặt đất đo trên vòng 0,2–1,5 m quanh chân hộp, lấy độ cao xuất hiện nhiều nhất (đỉnh histogram 5 cm) trong nửa dưới các điểm của vòng. Chỉ x, y, kích thước, hướng giữ nguyên; chỉ z đổi.
-
-Hộp giữ nguyên độ cao khi: dưới 10 điểm mặt đất quanh hộp (thường là vật ở xa hơn khoảng 20–30 m hoặc bị che), mặt đất lệch hơn 1 m so với hộp, hoặc hộp bị nghiêng (> 5°). Thông báo ghi rõ đã đặt xuống bao nhiêu mét hay vì sao giữ nguyên.
-
-Ground lock **không** áp cho hộp vẽ tay hay hộp đang di chuyển: đo trên nuScenes cho thấy khoá hộp vẽ tay làm sai số z tăng (0,10 → 0,15 m). Kết quả đo: `n1-01c/results/ground_nuscenes_mini.md`; trên nuScenes mini sai số tâm z của refit giảm 0,26 → 0,21 m, hộp bị lún (> 0,2 m) 38% → 14% nhưng hộp lơ lửng tăng 9% → 15%; rõ nhất dưới 20 m (0,22 → 0,16 m).
+Phím **A** có tên *Auto cuboid mode*, phím **Shift+A** có tên *Review detections*, trong menu tài khoản (góc phải trên) → **Settings** → tab **Shortcuts**, đổi được như các phím khác của CVAT.
 
 ---
 
-### 4.7 Review detections (Shift+A): duyệt mọi hộp detector của frame
+### 4.5 Review detections (Shift+A): duyệt mọi hộp detector của frame
 
 Cần 3D detector (mục 5); không cần bật *Use 3D detector*.
 
 1. Ở chế độ con trỏ, bấm **Shift+A** (hoặc nút **Review detections** trong popover Draw cuboid). Detector chạy một lần trên frame.
-2. Các hộp được giữ lại: score ≥ 0,5, tâm cách cảm biến ≤ 30 m, class có label tương ứng trong job, và chưa có cuboid nào trên vật đó (tâm hộp nằm trong một cuboid có sẵn + 0,5 m, hoặc cách tâm cuboid có sẵn ≤ 1 m). Thông báo ghi số hộp bị loại theo từng lý do.
-3. Hộp hiện lần lượt, gần trước xa sau, kèm "Review i / N", class, score, khoảng cách. **Enter**: nhận hộp (label theo class của detector) và sang hộp tiếp; **Esc**: bỏ qua; **Y / Shift+Y**: xoay 180° / 90° trước khi nhận. Click và double-click bị bỏ qua trong lúc duyệt.
+2. Các hộp được giữ lại: score ≥ 0,4 với car và truck, ≥ 0,5 với class khác (đo trên nuScenes: thêm 1,2 điểm % vật thể có hộp, đổi lại thêm 0,65 hộp sai / frame, xem `policy_minival_s10.md`), tâm cách cảm biến ≤ 30 m, class có label tương ứng trong job, và chưa có cuboid nào trên vật đó (tâm hộp nằm trong một cuboid có sẵn + 0,5 m, hoặc cách tâm cuboid có sẵn ≤ 1 m). Thông báo ghi số hộp bị loại theo từng lý do.
+3. Hộp hiện lần lượt, gần trước xa sau, kèm "Review i / N", class, score, khoảng cách. **Enter**: nhận hộp (label theo class của detector) và sang hộp tiếp; **Esc**: bỏ qua; **Shift+Esc**: quay lại hộp vừa bỏ qua gần nhất (bấm nhiều lần để lùi tiếp; hộp đã nhận giữ nguyên); **Y / Shift+Y**: xoay 180° / 90° trước khi nhận. Click và double-click bị bỏ qua trong lúc duyệt.
+**Thêm một lần các hộp chắc chắn:** nếu có hộp score ≥ 0,8, trước khi duyệt CVAT hỏi có thêm luôn các hộp đó không (ghi số hộp theo class). Nút mặc định (Enter) là **Review all one by one**; chọn **Add N boxes** thì các hộp đó được tạo ngay (nguồn `auto`, chưa lưu, Ctrl+Z xoá cả nhóm), phần còn lại duyệt từng hộp. Đo trên nuScenes: 10,9 hộp / frame, gần như không có hộp sai vật (0,01 / frame), nhưng 8% hộp lệch (IoU < 0,5) và 1,5% ngược hướng mà không ai xem, nên cần xem lại trước khi Save.
+
+**Hướng theo frame trước:** nếu frame liền trước trong job đã có cuboid, CVAT ước lượng chuyển động của xe thu giữa hai frame chỉ từ hộp detector của hai frame (không cần ego pose), dời các cuboid của frame trước sang frame này, và hộp car / truck / bus nào đè lên cuboid cùng class mà quay ngược hướng (lệch > 90°) thì được xoay 180° trước khi đề xuất. Thông báo ghi "heading from frame k: m boxes matched, n turned", hộp bị xoay ghi "heading turned to match the previous frame"; vẫn bấm Y được như thường. Không tạo hay sửa annotation nào. Không áp dụng cho người đi bộ (đo trên nuScenes: số hộp được sửa và số hộp bị làm sai gần bằng nhau) và cho class đặt heading axis / fixed. Không ước lượng được (frame đầu, frame trước không có cuboid, quá ít hộp khớp) thì Review chạy như cũ.
+
 4. Hết hộp: báo số hộp đã nhận / bỏ qua và về chế độ con trỏ. Bấm **A** hoặc **Shift+A** để dừng giữa chừng; đổi frame cũng dừng. Nhớ **Save**.
 
-Nếu *Ground lock* đang bật, mỗi hộp cũng được đặt đáy xuống mặt đất. Đo offline trên nuScenes mini_val (10 sweep, đúng loại dữ liệu của bộ study): với score ≥ 0,5 trong 30 m, trung bình 28,6 hộp / frame, 92% hộp đáng nhận, 96% vật thể (≥ 5 điểm) có hộp; hộp car có IoU ≥ 0,5 ở 99%, pedestrian yếu hơn (IoU trung vị 0,58, yaw ≤ 10° ở 55%). Chi tiết: `n1-01c/results/batch_minival_s10.md`. Với dữ liệu 1 sweep không có intensity, detector chỉ tìm được khoảng một nửa số vật (`batch_minival_s1_xyz.md`).
+**Chạy trước (prefetch):** sau lần đầu dùng detector trên trình duyệt này (Review detections hoặc click với *Use 3D detector*), mỗi khi mở job hoặc đổi frame, detector chạy ngầm cho frame đang xem và frame kế tiếp (lần lượt từng frame). Kết quả chỉ giữ trong bộ nhớ của tab (30 frame gần nhất), không tạo annotation. Lợi ích: lần gọi đầu sau khi detector khởi động lại mất 20–30 s, các lần sau khoảng 2–4 s qua CVAT; khi tới frame đã chạy trước, hộp đầu tiên hiện gần như ngay (đo trên job nuScenes: 4,7 s ở frame chưa chạy trước, 0,8 s ở frame đã chạy trước). Muốn tắt: xoá khoá `cvat.n101c.detectorUsed` trong localStorage của trình duyệt.
+
+Đo offline trên nuScenes mini_val (10 sweep, đúng loại dữ liệu của bộ study): với score ≥ 0,5 trong 30 m, trung bình 28,6 hộp / frame, 92% hộp đáng nhận, 96% vật thể (≥ 5 điểm) có hộp; hộp car có IoU ≥ 0,5 ở 99%, pedestrian yếu hơn (IoU trung vị 0,58, yaw ≤ 10° ở 55%). Chi tiết: `n1-01c/results/batch_minival_s10.md`. Với dữ liệu 1 sweep không có intensity, detector chỉ tìm được khoảng một nửa số vật (`batch_minival_s1_xyz.md`).
+
+### 4.6 Snap to detector (U): thay cuboid đang chọn bằng hộp detector
+
+Cần 3D detector (mục 5). Ở chế độ con trỏ, chọn một cuboid rồi bấm **U**. Detector chạy trên frame (hoặc dùng kết quả đã chạy trước); hộp detector có score ≥ 0,3 chồng lên cuboid (IoU ≥ 0,1 hoặc chứa tâm cuboid), cùng class được ưu tiên, hiện ra bằng nét đứt. Cuboid **chưa bị đổi** cho tới khi bấm **Enter** (thay, hoàn tác bằng Ctrl+Z); **Esc** giữ nguyên; **Y / Shift+Y** xoay. Bỏ chọn, đổi frame, sửa cuboid hoặc bắt đầu vẽ cũng huỷ đề xuất. Không có hộp detector trên vật thì báo và giữ nguyên cuboid.
+
+Dùng khi nào: cuboid vẽ tay hoặc vẽ bằng click không có detector. Đo trên nuScenes (`compare_minival_s10.md`): hộp vẽ tay thô (mô phỏng) có IoU ≥ 0,5 ở 65%, sau U 86%; 5% trường hợp U làm hộp kém đi hơn 0,1 IoU, nên mới cần Enter / Esc.
 
 ## 5. (Tuỳ chọn) Cài 3D detector CenterPoint
 
@@ -211,7 +203,7 @@ Ghi chú:
 node n1-01c/tests/test_auto_cuboid.mjs
 ```
 
-Chạy 21 test thuật toán trên dữ liệu synthetic, không cần CVAT (test 18, 18b là refit, test 19 là ground lock, test 20 là chọn hộp cho review detections); kết quả ghi vào `n1-01c/results/synthetic_eval.*`.
+Chạy 21 nhóm test (23 trường hợp) thuật toán trên dữ liệu synthetic, không cần CVAT (test 18 là chọn hộp cho review detections, test 19 là ghép hộp detector với cuboid cho U, test 20 là ước lượng chuyển động từ hộp detector, test 21 là lấy hướng theo frame trước); kết quả ghi vào `n1-01c/results/synthetic_eval.*`.
 
 Đánh giá trên nuScenes (cần dữ liệu đã chuyển đổi):
 
@@ -222,28 +214,38 @@ python n1-01c/tools/nuscenes_prepare.py --root D:/Datasets/nuscenes-mini --versi
 node n1-01c/tools/eval_offline.mjs --frames ../data/nuscenes_eval/frames.json --profile nuscenes --frame-step 4 --tag nuscenes_mini
 ```
 
-Đánh giá refit (F1): mỗi hộp GT bị làm lệch có seed (tâm 0.5–1 m, z ±0.2 m, yaw ±15°, kích thước ±20%), rồi so lỗi trước / sau refit; kết quả `n1-01c/results/refit_<tag>.*`:
-
-```powershell
-node n1-01c/tools/eval_refit.mjs --frames ../data/nuscenes_eval/frames.json --tag nuscenes_mini
-```
-
-Đánh giá ground lock (F2): so sai số tâm z và tỉ lệ hộp lơ lửng / lún (đáy lệch > 0,2 m) có và không có ground lock, cho hộp click Auto, hộp refit và hộp vẽ tay; kết quả `n1-01c/results/ground_<tag>.*`:
-
-```powershell
-node n1-01c/tools/eval_ground.mjs --frames ../data/nuscenes_eval/frames.json --tag nuscenes_mini
-```
-
 Đánh giá review detections (F9) từ output đã lưu của detector (`detect_nuscenes.py`, mini_val): số hộp mỗi frame, tỉ lệ hộp đáng nhận, tỉ lệ vật thể có hộp và chất lượng hộp, theo ngưỡng score; kết quả `n1-01c/results/batch_<tag>.*`:
 
 ```powershell
 node n1-01c/tools/eval_batch.mjs --frames ../data/nuscenes_eval/frames.json --detections ../data/detector_out/det_minival_s10.json --tag minival_s10
 ```
 
-So sánh các cách tạo cuboid trên cùng một bộ vật (click mặc định như trước F1, click + ground lock, click + detector, review detections); kết quả `n1-01c/results/compare_<tag>.*`:
+So sánh các cách tạo cuboid trên cùng một bộ vật (click mặc định, click + detector, review detections); kết quả `n1-01c/results/compare_<tag>.*`:
 
 ```powershell
 node n1-01c/tools/eval_compare.mjs --frames ../data/nuscenes_eval/frames.json --detections ../data/detector_out/det_minival_s10.json --tag minival_s10
+```
+
+Chọn ngưỡng score cho Review và đo "thêm một lần các hộp ≥ T" (`policy_*.md`):
+
+```
+node n1-01c/tools/eval_policy.mjs --frames ../data/nuscenes_eval/frames.json --detections ../data/detector_out/det_minival_s10.json --tag minival_s10
+```
+
+Mang hộp / hướng sang frame kế tiếp (`propagation_*.md`; cần metadata nuScenes để biết instance và ego pose thật khi đo). Chuyển động của cảm biến được ước lượng chỉ từ hộp detector của hai frame (`estimateFrameMotion`, cách CVAT làm vì không có ego pose). Task nuScenes của study lấy frame cách nhau 4–5 key frame (2–2,5 s), nên đo cả `--step 1 / 4 / 5`:
+
+| Khoảng cách frame | Cặp ước lượng được | Sai số dịch chuyển (trung vị / lớn nhất) | Sai số góc lớn nhất | Hộp xe ngược hướng: Review → hướng theo frame trước |
+|---|---|---|---|---|
+| 1 key frame (0,5 s) | 74 / 79 | 0,07 / 0,72 m | 1,1° | 4,6% → 0% (56 sửa, 0 làm sai) |
+| 4 key frame (2 s) | 66 / 73 | 0,09 / 0,35 m | 0,8° | 4,0% → 0% (45 sửa, 0 làm sai) |
+| 5 key frame (2,5 s) | 62 / 71 | 0,12 / 0,55 m | 2,2° | 3,8% → 0% (42 sửa, 0 làm sai) |
+
+IoU không đổi (chỉ xoay hướng). Người đi bộ ở 2–2,5 s: 9–14 hộp sửa đúng nhưng 7–9 hộp đúng bị làm ngược, nên không áp dụng. Phạm vi tìm 15 m / 30° bỏ sót 1/3 cặp ở 2 s và có ước lượng sai 3 m, nên dùng 40 m / 60°.
+
+```
+cd n1-01c/tools && python nuscenes_tracks.py --root D:/Datasets/nuscenes-mini --version v1.0-mini --frames ../../../data/nuscenes_eval/frames.json --out ../../../data/nuscenes_eval/tracks.json && cd ../..
+node n1-01c/tools/eval_propagation.mjs --frames ../data/nuscenes_eval/frames.json --tracks ../data/nuscenes_eval/tracks.json --detections ../data/detector_out/det_minival_s10.json --tag minival_s10
+node n1-01c/tools/eval_propagation.mjs --frames ../data/nuscenes_eval/frames.json --tracks ../data/nuscenes_eval/tracks.json --detections ../data/detector_out/det_minival_s10.json --tag minival_s10 --step 4
 ```
 
 ---
@@ -254,19 +256,21 @@ UI ghi các thao tác sau vào log sự kiện của CVAT (ClickHouse). Chỉ gh
 
 | Thao tác | Event (`scope` / `obj_name` / `obj_val`) | Dữ liệu kèm theo |
 |---|---|---|
-| Click Auto ra đề xuất | `debug:info` / `auto_cuboid_proposal` / `click` | confidence, nguồn (geometric / detector), số điểm, cảnh báo, points, `groundLock` (khi bật: applied, reason, dz, groundZ, support; tắt: null) |
+| Click Auto ra đề xuất | `debug:info` / `auto_cuboid_proposal` / `click` | confidence, nguồn (geometric / detector), số điểm, cảnh báo, points |
 | Bấm Y, Shift+Y | `debug:info` / `auto_cuboid_proposal` / `turn` | như trên, `quarterTurns` |
 | Bấm Esc hoặc rời chế độ khi còn đề xuất | `debug:info` / `auto_cuboid_proposal` / `cancel` | frame |
 | Bắt đầu gọi detector | `debug:info` / `auto_cuboid_proposal` / `detecting` | frame (thời gian chờ = tới event `click` kế tiếp) |
 | Đặt hộp (Draw thường hoặc Enter ở Auto) | `draw:object` | `duration`, `autoCuboid` (confidence), `points` |
-| Bấm U (refit) ra đề xuất | `debug:info` / `auto_cuboid_proposal` / `refit` | confidence, số điểm, cảnh báo, `obj_id`, `from` (hộp cũ), `points` (đề xuất), `groundLock` |
-| Bấm Y, Shift+Y khi đang refit | `debug:info` / `auto_cuboid_proposal` / `turn`, `source: refit` | như trên |
-| Esc hoặc đề xuất refit tự huỷ | `debug:info` / `auto_cuboid_proposal` / `cancel`, `source: refit` | `reason` (escape, deselected, frame_changed, draw_started, object_changed) |
 | Review detections: hộp được đề xuất | `debug:info` / `auto_cuboid_proposal` / `batch` | như click, thêm `batchIndex`, `batchTotal` (score trong `detector`) |
 | Review detections: Esc (bỏ qua) | `debug:info` / `auto_cuboid_proposal` / `cancel`, `source: batch`, `reason: skipped` | `batchIndex`, `score`, `duration`, `points` |
 | Review detections: Enter | `draw:object` | thêm `autoCuboidBatch` (thứ tự hộp) |
 | Review detections kết thúc | `debug:info` / `auto_cuboid_proposal` / `batch_done` | `reason` (done, frame_changed, cancelled), `total`, `accepted`, `skipped`, `unseen` |
-| Enter ở refit | `resize:object` / `drag:object` như sửa tay | thêm `refit` (confidence), `refitTurns`, `duration` |
+| Review detections: Shift+Esc (quay lại) | `debug:info` / `auto_cuboid_proposal` / `batch_back` | `label`, `batchIndex`, `score` |
+| Review detections: hướng theo frame trước | `debug:info` / `auto_cuboid_proposal` / `heading_from_previous` | `matched`, `turned`, `frame` |
+| Hỏi thêm một lần các hộp ≥ 0,8 | `debug:info` / `auto_cuboid_proposal` / `accept_all` hoặc `accept_all_declined` | `count`, `total`, `threshold` |
+| U: hộp detector hiện ra / xoay | `debug:info` / `auto_cuboid_proposal` / `replace` hoặc `turn` (`source: replace`) | `obj_id`, `score`, `from`, `points`, `quarterTurns` |
+| U: Enter (thay) | `debug:info` / `auto_cuboid_proposal` / `accept`, `source: replace` (và `resize:object` như sửa tay) | `obj_id`, `score`, `quarterTurns`, `duration` |
+| U: Esc hoặc huỷ | `debug:info` / `auto_cuboid_proposal` / `cancel`, `source: replace` | `reason` (escape, deselected, frame_changed, object_changed, draw_started) |
 | Sửa cuboid trong các view 3D | `drag:object` (chỉ di chuyển) hoặc `resize:object` / `cuboid3d` | `obj_id` = clientID, `kinds` (move / rotate / resize), `from`, `to` |
 
 `from` của lần sửa đầu tiên trùng với `points` của `draw:object`, nên nối được các lần sửa với hộp vừa đặt.

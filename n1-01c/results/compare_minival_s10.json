@@ -26,8 +26,10 @@
   "reviewScore": 0.5,
   "methods": [
     "click",
-    "click_ground",
     "click_detector",
+    "click_u",
+    "rough",
+    "rough_u",
     "review"
   ],
   "results": {
@@ -93,68 +95,6 @@
         "flipped": null
       }
     },
-    "click_ground": {
-      "all": {
-        "objects": 1920,
-        "withCuboid": 0.9864583333333333,
-        "iouMeanAll": 0.4150545335851017,
-        "iouOver05All": 0.35833333333333334,
-        "iouOver07All": 0.20052083333333334,
-        "iouMedian": 0.3663869205449966,
-        "cXYMedian": 0.43368113360089405,
-        "cZMedian": 0.10750304592753124,
-        "yawWithin10": 0.5171009771986971,
-        "flipped": 0.5692182410423453
-      },
-      "car": {
-        "objects": 1168,
-        "withCuboid": 0.9777397260273972,
-        "iouMeanAll": 0.43280329832222636,
-        "iouOver05All": 0.4075342465753425,
-        "iouOver07All": 0.2748287671232877,
-        "iouMedian": 0.35773900707090595,
-        "cXYMedian": 0.9473273988772221,
-        "cZMedian": 0.11739003444125917,
-        "yawWithin10": 0.5017513134851138,
-        "flipped": 0.5647985989492119
-      },
-      "truck": {
-        "objects": 61,
-        "withCuboid": 1,
-        "iouMeanAll": 0.466973686891044,
-        "iouOver05All": 0.4426229508196721,
-        "iouOver07All": 0.3114754098360656,
-        "iouMedian": 0.44313856007412955,
-        "cXYMedian": 0.9449214744056093,
-        "cZMedian": 0.27383484316005485,
-        "yawWithin10": 0.6557377049180327,
-        "flipped": 0.47540983606557374
-      },
-      "bus": {
-        "objects": 25,
-        "withCuboid": 1,
-        "iouMeanAll": 0.7535447412681819,
-        "iouOver05All": 0.88,
-        "iouOver07All": 0.8,
-        "iouMedian": 0.819448273769617,
-        "cXYMedian": 0.3933141886126678,
-        "cZMedian": 0.2813101412829122,
-        "yawWithin10": 0.88,
-        "flipped": 1
-      },
-      "pedestrian": {
-        "objects": 666,
-        "withCuboid": 1,
-        "iouMeanAll": 0.3664661240405055,
-        "iouOver05All": 0.24474474474474475,
-        "iouOver07All": 0.03753753753753754,
-        "iouMedian": 0.3598283673597679,
-        "cXYMedian": 0.2772194739278471,
-        "cZMedian": 0.08549613120930166,
-        "yawWithin10": null,
-        "flipped": null
-      }
-    },
     "click_detector": {
       "all": {
         "objects": 1920,
@@ -212,6 +152,192 @@
         "iouOver07All": 0.24774774774774774,
         "iouMedian": 0.601880057840624,
         "cXYMedian": 0.11032315305340169,
+        "cZMedian": 0.0706028484796084,
+        "yawWithin10": null,
+        "flipped": null
+      }
+    },
+    "click_u": {
+      "all": {
+        "objects": 1920,
+        "withCuboid": 0.9864583333333333,
+        "iouMeanAll": 0.6307814126535508,
+        "iouOver05All": 0.7619791666666667,
+        "iouOver07All": 0.5833333333333334,
+        "iouMedian": 0.7597689031646759,
+        "cXYMedian": 0.1498217846568783,
+        "cZMedian": 0.07782793199714355,
+        "yawWithin10": 0.9291530944625407,
+        "flipped": 0.08143322475570032
+      },
+      "car": {
+        "objects": 1168,
+        "withCuboid": 0.9777397260273972,
+        "iouMeanAll": 0.6796259526584235,
+        "iouOver05All": 0.8107876712328768,
+        "iouOver07All": 0.759417808219178,
+        "iouMedian": 0.8183634803811425,
+        "cXYMedian": 0.17608670192360873,
+        "cZMedian": 0.0807949942489925,
+        "yawWithin10": 0.9316987740805605,
+        "flipped": 0.0840630472854641
+      },
+      "truck": {
+        "objects": 61,
+        "withCuboid": 1,
+        "iouMeanAll": 0.7225958371544549,
+        "iouOver05All": 0.819672131147541,
+        "iouOver07All": 0.7868852459016393,
+        "iouMedian": 0.8673853403279713,
+        "cXYMedian": 0.12742916912911065,
+        "cZMedian": 0.11236281989313901,
+        "yawWithin10": 0.8524590163934426,
+        "flipped": 0.06557377049180328
+      },
+      "bus": {
+        "objects": 25,
+        "withCuboid": 1,
+        "iouMeanAll": 0.8594987396085157,
+        "iouOver05All": 1,
+        "iouOver07All": 1,
+        "iouMedian": 0.8617966124135714,
+        "cXYMedian": 0.20885028748034437,
+        "cZMedian": 0.1315514737267129,
+        "yawWithin10": 1,
+        "flipped": 0
+      },
+      "pedestrian": {
+        "objects": 666,
+        "withCuboid": 1,
+        "iouMeanAll": 0.5281252027524722,
+        "iouOver05All": 0.6621621621621622,
+        "iouOver07All": 0.24024024024024024,
+        "iouMedian": 0.5958854831658763,
+        "cXYMedian": 0.11278913994916555,
+        "cZMedian": 0.07070179026174495,
+        "yawWithin10": null,
+        "flipped": null
+      }
+    },
+    "rough": {
+      "all": {
+        "objects": 1920,
+        "withCuboid": 1,
+        "iouMeanAll": 0.5003987505314743,
+        "iouOver05All": 0.6473958333333333,
+        "iouOver07All": 0.1703125,
+        "iouMedian": 0.5822530755607694,
+        "cXYMedian": 0.40309475793532507,
+        "cZMedian": 0.10442067384719844,
+        "yawWithin10": 0.6794258373205742,
+        "flipped": 0
+      },
+      "car": {
+        "objects": 1168,
+        "withCuboid": 1,
+        "iouMeanAll": 0.6384073027625494,
+        "iouOver05All": 0.9383561643835616,
+        "iouOver07All": 0.2465753424657534,
+        "iouMedian": 0.6409118500456028,
+        "cXYMedian": 0.40309475793532507,
+        "cZMedian": 0.10678981542587285,
+        "yawWithin10": 0.678082191780822,
+        "flipped": 0
+      },
+      "truck": {
+        "objects": 61,
+        "withCuboid": 1,
+        "iouMeanAll": 0.6689324807543099,
+        "iouOver05All": 1,
+        "iouOver07All": 0.3114754098360656,
+        "iouMedian": 0.6786008425393205,
+        "cXYMedian": 0.39932780865168493,
+        "cZMedian": 0.10083041191101072,
+        "yawWithin10": 0.6721311475409836,
+        "flipped": 0
+      },
+      "bus": {
+        "objects": 25,
+        "withCuboid": 1,
+        "iouMeanAll": 0.6745486113981797,
+        "iouOver05All": 1,
+        "iouOver07All": 0.24,
+        "iouMedian": 0.6772694188938158,
+        "cXYMedian": 0.48416777021596735,
+        "cZMedian": 0.09417753219604491,
+        "yawWithin10": 0.76,
+        "flipped": 0
+      },
+      "pedestrian": {
+        "objects": 666,
+        "withCuboid": 1,
+        "iouMeanAll": 0.23639230447868553,
+        "iouOver05All": 0.0915915915915916,
+        "iouOver07All": 0.021021021021021023,
+        "iouMedian": 0.20348805819863405,
+        "cXYMedian": 0.40205918229840204,
+        "cZMedian": 0.09911813735961916,
+        "yawWithin10": null,
+        "flipped": null
+      }
+    },
+    "rough_u": {
+      "all": {
+        "objects": 1920,
+        "withCuboid": 1,
+        "iouMeanAll": 0.7096891405838547,
+        "iouOver05All": 0.8604166666666667,
+        "iouOver07All": 0.6796875,
+        "iouMedian": 0.7927808974802466,
+        "cXYMedian": 0.1424670048054596,
+        "cZMedian": 0.07371454610143902,
+        "yawWithin10": 0.970494417862839,
+        "flipped": 0.049441786283891544
+      },
+      "car": {
+        "objects": 1168,
+        "withCuboid": 1,
+        "iouMeanAll": 0.8151855073168578,
+        "iouOver05All": 0.9845890410958904,
+        "iouOver07All": 0.9143835616438356,
+        "iouMedian": 0.8309684264964857,
+        "cXYMedian": 0.15446786189939507,
+        "cZMedian": 0.07497453847070512,
+        "yawWithin10": 0.9691780821917808,
+        "flipped": 0.052226027397260275
+      },
+      "truck": {
+        "objects": 61,
+        "withCuboid": 1,
+        "iouMeanAll": 0.8507212432579481,
+        "iouOver05All": 0.9672131147540983,
+        "iouOver07All": 0.9344262295081968,
+        "iouMedian": 0.871476735407144,
+        "cXYMedian": 0.1212316885836815,
+        "cZMedian": 0.09131117515666431,
+        "yawWithin10": 0.9836065573770492,
+        "flipped": 0.01639344262295082
+      },
+      "bus": {
+        "objects": 25,
+        "withCuboid": 1,
+        "iouMeanAll": 0.8594987396085157,
+        "iouOver05All": 1,
+        "iouOver07All": 1,
+        "iouMedian": 0.8617966124135714,
+        "cXYMedian": 0.20885028748034437,
+        "cZMedian": 0.1315514737267129,
+        "yawWithin10": 1,
+        "flipped": 0
+      },
+      "pedestrian": {
+        "objects": 666,
+        "withCuboid": 1,
+        "iouMeanAll": 0.506133653222166,
+        "iouOver05All": 0.6276276276276276,
+        "iouOver07All": 0.23273273273273273,
+        "iouMedian": 0.5826293476035889,
+        "cXYMedian": 0.11946866188340086,
         "cZMedian": 0.0706028484796084,
         "yawWithin10": null,
         "flipped": null

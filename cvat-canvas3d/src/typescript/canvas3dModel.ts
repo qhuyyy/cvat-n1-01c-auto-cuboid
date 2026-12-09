@@ -61,6 +61,8 @@ export interface AutoCuboidBatchItem {
     // job label of the detector class and its heading convention
     labelName: string;
     heading?: Partial<AutoCuboidHeadingConvention>;
+    // F-6a: the heading was turned to agree with the cuboid of the previous frame
+    headingFromPrevious?: boolean;
 }
 
 export interface DrawData {
@@ -112,8 +114,6 @@ export interface Configuration {
     orientationVisibility: OrientationVisibility;
     // N1-01C: point colors by height / distance (display only)
     pointColorMode?: PointColorMode;
-    // N1-01C F2: auto cuboid / refit proposals are put on the ground next to them (off by default)
-    groundLock?: boolean;
 }
 
 export enum UpdateReasons {
@@ -239,7 +239,6 @@ export class Canvas3dModelImpl extends MasterImpl implements Canvas3dModel {
                     z: false,
                 },
                 pointColorMode: 'original',
-                groundLock: false,
             },
             isFrameUpdating: false,
             nextSetupRequest: null,
@@ -437,9 +436,6 @@ export class Canvas3dModelImpl extends MasterImpl implements Canvas3dModel {
     }
 
     public configure(configuration: Partial<Configuration>): void {
-        if (typeof configuration.groundLock === 'boolean') {
-            this.data.configuration.groundLock = configuration.groundLock;
-        }
 
         if (typeof configuration.shapeOpacity === 'number') {
             this.data.configuration.shapeOpacity = Math.max(0, Math.min(configuration.shapeOpacity, 100));

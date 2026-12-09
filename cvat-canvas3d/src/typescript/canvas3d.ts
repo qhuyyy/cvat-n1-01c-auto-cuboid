@@ -22,6 +22,7 @@ import {
     Canvas3dView, Canvas3dViewImpl, ViewsDOM, CameraAction,
 } from './canvas3dView';
 import { Master } from './master';
+import type { AutoCuboidDetection } from './autoCuboid';
 
 interface Canvas3d {
     html(): ViewsDOM;
@@ -38,7 +39,7 @@ interface Canvas3d {
     fitCanvas(): void;
     fit(): void;
     focus(clientID: number): void;
-    refitCuboid(clientID: number, config: AutoCuboidDrawData): void;
+    proposeReplacement(clientID: number, detection: AutoCuboidDetection, config: AutoCuboidDrawData): boolean;
     group(groupData: GroupData): void;
     merge(mergeData: MergeData): void;
     split(splitData: SplitData): void;
@@ -116,13 +117,13 @@ class Canvas3dImpl implements Canvas3d {
         this.view.focusObjectByClientId(clientID, true);
     }
 
-    public fit(): void {
-        this.model.fit();
+    // N1-01C F-3: the detector box shown as a replacement of the cuboid (preview; Enter replaces, Esc keeps)
+    public proposeReplacement(clientID: number, detection: AutoCuboidDetection, config: AutoCuboidDrawData): boolean {
+        return this.view.proposeReplacement(clientID, detection, config);
     }
 
-    // N1-01C F1: refit the cuboid clientID on its points (preview; Enter replaces, Esc keeps)
-    public refitCuboid(clientID: number, config: AutoCuboidDrawData): void {
-        this.view.refitCuboid(clientID, config);
+    public fit(): void {
+        this.model.fit();
     }
 
     public fitCanvas(): void {
@@ -141,5 +142,8 @@ export {
 
 export type { ViewsDOM, AutoCuboidDrawData, AutoCuboidBatchItem };
 export type { AutoCuboidDetection, AutoCuboidHeadingMode } from './autoCuboid';
-export { selectBatchDetections, DEFAULT_BATCH_SELECTION } from './autoCuboid';
+export {
+    selectBatchDetections, DEFAULT_BATCH_SELECTION, matchDetectionToCuboid, proposeFromDetection, applyHeadingConvention,
+    estimateFrameMotion, alignHeadingsToPrevious, HEADING_FROM_PREVIOUS_CLASSES,
+} from './autoCuboid';
 export type { PointColorMode } from './pointColors';
