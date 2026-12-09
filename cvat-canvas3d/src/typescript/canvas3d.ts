@@ -16,6 +16,7 @@ import {
     SplitData,
     MergeData,
     AutoCuboidDrawData,
+    AutoCuboidBatchItem,
 } from './canvas3dModel';
 import {
     Canvas3dView, Canvas3dViewImpl, ViewsDOM, CameraAction,
@@ -138,6 +139,7 @@ export {
     Canvas3dImpl as Canvas3d, ViewType, MouseInteraction, CameraAction, Mode as CanvasMode,
 };
 
-export type { ViewsDOM, AutoCuboidDrawData };
+export type { ViewsDOM, AutoCuboidDrawData, AutoCuboidBatchItem };
 export type { AutoCuboidDetection, AutoCuboidHeadingMode } from './autoCuboid';
+export { selectBatchDetections, DEFAULT_BATCH_SELECTION } from './autoCuboid';
 export type { PointColorMode } from './pointColors';

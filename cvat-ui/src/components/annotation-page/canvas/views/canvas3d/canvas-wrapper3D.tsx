@@ -592,6 +592,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
     const animateId = useRef(0);
     // N1-01C (event log for the user study): an auto cuboid proposal is shown and not yet accepted / cancelled
     const autoCuboidPending = useRef(false);
+    const batchSummaryShown = useRef(false);
 
     const {
         opacity,
@@ -674,7 +675,9 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 frame,
             });
         }
-        message.destroy('cvat-auto-cuboid-status');
+        // N1-01C F9: a review stopped midway keeps its summary (accepted / skipped) on screen
+        if (!batchSummaryShown.current) message.destroy('cvat-auto-cuboid-status');
+        batchSummaryShown.current = false;
         onResetCanvas();
     };
 
@@ -697,6 +700,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 ...(autoCuboid ? {
                     autoCuboid: autoCuboid.confidence,
                     autoCuboidSource: autoCuboid.source ?? 'geometric',
+                    ...(autoCuboid.batch ? { autoCuboidBatch: autoCuboid.batch.index } : {}),
                 } : {}),
                 // N1-01C: the drawn points link this event to the later edits of the same object (their "from")
                 ...(Array.isArray(state.points) ? { points: [...state.points] } : {}),
@@ -711,7 +715,10 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
         // the selected label stays for the next objects
         const detectorLabel = autoCuboid?.source === 'detector' && autoCuboid.warnings?.includes('detector_other_class') ?
             findLabelForClass(jobInstance.labels, autoCuboid.detector?.label ?? '') : null;
-        state.label = state.label || detectorLabel ||
+        // N1-01C F9: a reviewed detector box gets the job label of its class (chosen when the review started)
+        const batchLabel = autoCuboid?.batch ?
+            jobInstance.labels.find((label: any) => label.name === autoCuboid.labelName) ?? null : null;
+        state.label = state.label || batchLabel || detectorLabel ||
             jobInstance.labels.filter((label: any) => label.id === activeLabelID)[0];
         state.occluded = state.occluded || false;
         state.frame = frame;
@@ -746,6 +753,48 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 frame,
             });
             message.destroy(statusKey);
+            return;
+        }
+        // N1-01C F9: review of the detector boxes: skipped box, end of the review
+        if (detail.trigger === 'batch_skip') {
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: 'cancel',
+                source: 'batch',
+                reason: 'skipped',
+                label: detail.labelName ?? null,
+                batchIndex: detail.batch?.index ?? null,
+                score: detail.detector?.score ?? null,
+                duration: detail.duration ?? null,
+                points: detail.points ?? null,
+                frame,
+            });
+            return;
+        }
+        if (detail.trigger === 'batch_done') {
+            const b = detail.batch || {};
+            // the review logged its own end: the shown box is not a separately cancelled proposal
+            autoCuboidPending.current = false;
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: 'batch_done',
+                reason: detail.reason,
+                total: b.total ?? null,
+                accepted: b.accepted ?? null,
+                skipped: b.skipped ?? null,
+                unseen: b.unseen ?? null,
+                frame,
+            });
+            const summaryText = `Review detections: ${b.accepted} accepted, ${b.skipped} skipped` +
+                `${b.unseen ? `, ${b.unseen} not reviewed` : ''} of ${b.total}`;
+            if (detail.reason === 'done') {
+                // all boxes seen: back to the cursor (as Esc would do outside the review)
+                canvasInstance.cancel();
+                message.success({ key: statusKey, content: `${summaryText}. Save to keep the accepted cuboids.`, duration: 6 });
+            } else {
+                batchSummaryShown.current = detail.reason === 'cancelled';
+                message.info({ key: statusKey, content: summaryText, duration: 6 });
+            }
             return;
         }
         if (detail.trigger === 'refit' && typeof detail.status === 'string' && detail.status.startsWith('refit_')) {
@@ -803,7 +852,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 label: detail.labelName ?? null,
                 frame,
             });
-        } else if (detail.trigger === 'click' || detail.trigger === 'turn') {
+        } else if (detail.trigger === 'click' || detail.trigger === 'turn' || detail.trigger === 'batch') {
             // N1-01C: every proposal (click) and every manual turn (Y / Shift+Y) goes to the event log
             autoCuboidPending.current = Array.isArray(detail.points);
             jobInstance.logger.log(EventScope.debugInfo, {
@@ -817,6 +866,7 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 quarterTurns: detail.manualQuarterTurns ?? 0,
                 warnings: detail.warnings ?? [],
                 groundLock: detail.groundLock ?? null,
+                ...(detail.batch ? { batchIndex: detail.batch.index, batchTotal: detail.batch.total } : {}),
                 points: detail.points ?? null,
                 frame,
             });
@@ -860,6 +910,15 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             message.error({ key, content: 'Auto cuboid: no point at the click position, click on the object points' });
         } else if (detail.status === 'ground_click') {
             message.warning({ key, content: 'Auto cuboid: the click is on the ground, click on the object' });
+        } else if (detail.batch) {
+            const pos = Array.isArray(detail.points) ?
+                `, ${Math.hypot(detail.points[0], detail.points[1]).toFixed(1)} m away` : '';
+            message.info({
+                key,
+                content: `Review ${detail.batch.index + 1} / ${detail.batch.total}. ${head}${pos}${tail}. ` +
+                    'Enter: accept and next, Esc: skip, Y: turn 180°',
+                duration: 0,
+            });
         } else if (detail.confidence === 'low') {
             message.warning({
                 key,

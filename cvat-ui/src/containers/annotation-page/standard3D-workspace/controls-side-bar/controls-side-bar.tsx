@@ -28,6 +28,7 @@ interface StateToProps {
     activeLabelID: number | null;
     activatedStateID: number | null;
     states: any[];
+    frame: number;
 }
 
 interface DispatchToProps {
@@ -46,6 +47,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
             job: { labels, instance: jobInstance },
             drawing: { activeLabelID },
             annotations: { activatedStateID, states },
+            player: { frame: { number: frame } },
         },
         shortcuts: { keyMap, normalizedKeyMap },
     } = state;
@@ -60,6 +62,7 @@ function mapStateToProps(state: CombinedState): StateToProps {
         activeLabelID: activeLabelID ?? null,
         activatedStateID: activatedStateID ?? null,
         states,
+        frame,
     };
 }
 

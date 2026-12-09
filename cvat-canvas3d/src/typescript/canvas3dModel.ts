@@ -52,6 +52,15 @@ export interface AutoCuboidDrawData {
     };
     // which local axis is the front and whether a heading is needed (applied to every new proposal)
     heading?: Partial<AutoCuboidHeadingConvention>;
+    // N1-01C F9: review of the detector boxes of the frame, one by one (Enter accepts, Esc skips)
+    batch?: AutoCuboidBatchItem[];
+}
+
+export interface AutoCuboidBatchItem {
+    detection: AutoCuboidDetection;
+    // job label of the detector class and its heading convention
+    labelName: string;
+    heading?: Partial<AutoCuboidHeadingConvention>;
 }
 
 export interface DrawData {

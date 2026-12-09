@@ -18,7 +18,8 @@ import {
     Label, ObjectType, ShapeType, LabelType,
 } from 'cvat-core-wrapper';
 import openCVWrapper from 'utils/opencv-wrapper/opencv-wrapper';
-import { startAutoCuboid } from 'utils/auto-cuboid-start';
+import { startAutoCuboid, startDetectionReview } from 'utils/auto-cuboid-start';
+import { getCVATStore } from 'cvat-store';
 
 interface OwnProps {
     shapeType: ShapeType;
@@ -201,6 +202,26 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
         }
     }
 
+    // N1-01C F9: review of the detector boxes of the frame, one by one (Enter accepts, Esc skips)
+    private onReviewDetections = (): void => {
+        const {
+            canvasInstance, shapeType, onDrawStart, labels, jobInstance,
+        } = this.props;
+        const { selectedLabelID } = this.state;
+        const selectedLabel = labels.find((label) => label.id === selectedLabelID);
+        if (!selectedLabel || !(canvasInstance instanceof Canvas3d)) return;
+        const current = (): { frame: number; states: any[] } => {
+            const { annotation } = getCVATStore().getState();
+            return { frame: annotation.player.frame.number, states: annotation.annotations.states };
+        };
+        const { frame, states } = current();
+        startDetectionReview(
+            canvasInstance, selectedLabel.name, jobInstance, frame, states, () => current().frame === frame,
+        ).then((started) => {
+            if (started) onDrawStart(shapeType, selectedLabel.id, ObjectType.SHAPE);
+        });
+    };
+
     // N1-01C: draw a cuboid from one click on the object, sized by the class prior
     private onDrawAutoCuboid = (): void => {
         const {
@@ -286,6 +307,7 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
                 onDrawTrack={this.onDrawTrack}
                 onDrawShape={this.onDrawShape}
                 onDrawAutoCuboid={shapeType === ShapeType.CUBOID ? this.onDrawAutoCuboid : undefined}
+                onReviewDetections={shapeType === ShapeType.CUBOID ? this.onReviewDetections : undefined}
             />
         );
     }

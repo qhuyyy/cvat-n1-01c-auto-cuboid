@@ -1516,3 +1516,53 @@ export function groundLockProposal(
         [result.center[0], result.center[1], lock.points[2]] : null;
     return { ...result, points, center, groundLock };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// N1-01C F9: the detector boxes of a frame proposed one by one. Selection: score, range from the sensor, a class
+// the job can label, and no cuboid already on the object (its center in an existing footprint + margin, or within
+// minDistance of an existing center). Nearest first. On nuScenes mini_val (n1-01c/results/batch_minival_s10.md):
+// score >= 0.5 within 30 m: 92% of the boxes are worth accepting, 96% of the objects (>= 5 points) get one.
+
+export interface BatchSelectionOptions {
+    minScore: number;
+    maxRange: number;
+    sensorOrigin: [number, number];
+    margin: number;
+    minDistance: number;
+}
+
+export const DEFAULT_BATCH_SELECTION: BatchSelectionOptions = {
+    minScore: 0.5, maxRange: 30, sensorOrigin: [0, 0], margin: 0.5, minDistance: 1.0,
+};
+
+export interface BatchSelection {
+    selected: AutoCuboidDetection[];
+    skipped: { lowScore: number; farAway: number; noLabel: number; annotated: number };
+}
+
+export function selectBatchDetections(
+    detections: AutoCuboidDetection[],
+    existing: ArrayLike<number>[],
+    hasLabel: (detectorClass: string) => boolean,
+    options: Partial<BatchSelectionOptions> = {},
+): BatchSelection {
+    const opts = { ...DEFAULT_BATCH_SELECTION, ...options };
+    const [ox, oy] = opts.sensorOrigin;
+    const skipped = { lowScore: 0, farAway: 0, noLabel: 0, annotated: 0 };
+    const covered = (d: AutoCuboidDetection): boolean => existing.some((b) => {
+        const dx = d.x - b[0]; const dy = d.y - b[1];
+        if (Math.hypot(dx, dy) <= opts.minDistance) return true;
+        const c = Math.cos(-b[5]); const s = Math.sin(-b[5]);
+        return Math.abs(dx * c - dy * s) <= b[6] / 2 + opts.margin && Math.abs(dx * s + dy * c) <= b[7] / 2 + opts.margin;
+    });
+    const selected: AutoCuboidDetection[] = [];
+    for (const d of detections) {
+        if (!(d.score >= opts.minScore)) { skipped.lowScore++; continue; }
+        if (Math.hypot(d.x - ox, d.y - oy) > opts.maxRange) { skipped.farAway++; continue; }
+        if (!hasLabel(d.label)) { skipped.noLabel++; continue; }
+        if (covered(d)) { skipped.annotated++; continue; }
+        selected.push(d);
+    }
+    selected.sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy));
+    return { selected, skipped };
+}

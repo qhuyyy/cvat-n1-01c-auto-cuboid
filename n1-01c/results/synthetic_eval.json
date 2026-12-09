@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T10:28:21.559Z",
+  "generatedAt": "2026-12-09T11:14:14.437Z",
   "dataset": "SYNTHETIC (lidar_sim.mjs)",
   "refit": [
     {
@@ -293,7 +293,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 37,
+      "ms": 39.5,
       "pass": true,
       "note": "gtPoints=365"
     },
@@ -312,7 +312,7 @@
         "w": 0.040000000000000036,
         "h": 0.4700000000000002
       },
-      "ms": 33.7,
+      "ms": 70.6,
       "pass": true,
       "note": "gtPoints=656"
     },
@@ -331,7 +331,7 @@
         "w": 0.050000000000000266,
         "h": 0.20000000000000018
       },
-      "ms": 19.8,
+      "ms": 40,
       "pass": true,
       "note": "gtPoints=849"
     },
@@ -350,7 +350,7 @@
         "w": 0.10999999999999999,
         "h": 0
       },
-      "ms": 2.2,
+      "ms": 3.2,
       "pass": true,
       "note": "gtPoints=146"
     },
@@ -369,7 +369,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 5.9,
+      "ms": 12.7,
       "pass": true,
       "note": "gtPoints=19"
     },
@@ -388,7 +388,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 3,
+      "ms": 6.1,
       "pass": true,
       "note": "gtPoints=15"
     },
@@ -426,7 +426,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 12.3,
+      "ms": 12.9,
       "pass": true,
       "note": "gtPoints=371"
     },
@@ -456,7 +456,7 @@
       "centerErrXY": null,
       "centerErrZ": null,
       "dimAbs": null,
-      "ms": 6.5,
+      "ms": 4,
       "pass": true,
       "note": ""
     },
@@ -475,7 +475,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 12.8,
+      "ms": 17.9,
       "pass": true,
       "note": "gtPoints=630"
     },
@@ -509,7 +509,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 9.4,
+      "ms": 10.2,
       "pass": true,
       "note": "worst cXY+yaw/100=0.06"
     },
@@ -528,7 +528,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 1.9,
+      "ms": 2.2,
       "pass": true,
       "note": "clicks=195, clusters<5 pts=0"
     },
@@ -547,7 +547,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 4.6,
+      "ms": 2.8,
       "pass": true,
       "note": "side clicks=5, wrong & not low=0"
     },
@@ -566,7 +566,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 0.9,
+      "ms": 1.6,
       "pass": true,
       "note": "clicks=31, wrong & not low=0"
     },
@@ -630,7 +630,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 1.5,
+      "ms": 2,
       "pass": true,
       "note": "better=22/23, flips=0, wrong=0, hidden (no box expected)=1, cXY 0.78→0.22 m, yaw 6.6→0.3°"
     },
@@ -649,7 +649,7 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 6.2,
+      "ms": 7.4,
       "pass": true,
       "note": "empty=no_point, far=no_point, seed=true, turnedYaw=179.9°"
     },
@@ -668,9 +668,24 @@
         "w": 0.09999999999999987,
         "h": 0.11999999999999988
       },
-      "ms": 6.2,
+      "ms": 3.7,
       "pass": true,
       "note": "floating -0.40 m, sunken +0.30 m, bottom err 0.000 m, no ground=few_ground_points, tilted=tilted, far=too_far, proposal dz=0.01 m (371 ground pts)"
+    },
+    {
+      "name": "20. Review detections: selection (logic)",
+      "expected": "Score/range/label/annotated filters, nearest first",
+      "status": "ok",
+      "confidence": "high",
+      "clusterSize": 0,
+      "warnings": "",
+      "yawErr180": null,
+      "centerErrXY": null,
+      "centerErrZ": null,
+      "dimAbs": null,
+      "ms": 0,
+      "pass": true,
+      "note": "order=pedestrian@5,truck@-9,car@20, skipped={\"lowScore\":1,\"farAway\":1,\"noLabel\":1,\"annotated\":1}"
     }
   ],
   "sweep": [

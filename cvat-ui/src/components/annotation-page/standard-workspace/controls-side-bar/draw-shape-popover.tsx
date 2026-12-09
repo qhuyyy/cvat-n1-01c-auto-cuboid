@@ -36,6 +36,7 @@ interface Props {
     onDrawTrack(): void;
     onDrawShape(): void;
     onDrawAutoCuboid?(): void;
+    onReviewDetections?(): void;
     jobInstance: any;
 }
 
@@ -58,6 +59,7 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
         onChangeCuboidDrawingMethod,
         onChangeSimplifyPoly,
         onDrawAutoCuboid,
+        onReviewDetections,
         jobInstance,
     } = props;
 
@@ -221,6 +223,7 @@ function DrawShapePopoverComponent(props: Props): JSX.Element {
                 <AutoCuboidSettings
                     labelName={labels.find((label: Label) => label.id === selectedLabelID)?.name ?? null}
                     onDrawAuto={onDrawAutoCuboid}
+                    onReviewDetections={onReviewDetections}
                 />
             )}
         </div>

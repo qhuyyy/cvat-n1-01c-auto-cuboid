@@ -28,6 +28,7 @@ import { Canvas3d } from 'cvat-canvas3d-wrapper';
 interface Props {
     labelName: string | null;
     onDrawAuto(): void;
+    onReviewDetections?(): void;
 }
 
 const HEADING_OPTIONS: { value: HeadingMode; label: string }[] = [
@@ -50,7 +51,7 @@ const SOURCE_TEXT = {
 };
 
 function AutoCuboidSettings(props: Props): JSX.Element {
-    const { labelName, onDrawAuto } = props;
+    const { labelName, onDrawAuto, onReviewDetections } = props;
     // storage is the single source of truth; bump to re-read it after a change
     const [, setVersion] = useState(0);
     const refresh = (): void => setVersion((v) => v + 1);
@@ -272,6 +273,26 @@ function AutoCuboidSettings(props: Props): JSX.Element {
                     </CVATTooltip>
                 </Col>
             </Row>
+            {onReviewDetections && (
+                <Row justify='space-around' style={{ marginTop: 4 }}>
+                    <Col span={24}>
+                        <CVATTooltip
+                            title={`Run the 3D detector "${detector.functionId}" on this frame and propose its boxes ` +
+                                'one by one, nearest first (score ≥ 0.5, within 30 m, classes with a job label, ' +
+                                'objects not annotated yet). Enter: accept (label of the detector class) and next, ' +
+                                'Esc: skip, Y: turn 180°. Shortcut: Shift+A.'}
+                        >
+                            <Button
+                                className='cvat-draw-cuboid-review-detections-button'
+                                onClick={onReviewDetections}
+                                style={{ width: '100%' }}
+                            >
+                                Review detections
+                            </Button>
+                        </CVATTooltip>
+                    </Col>
+                </Row>
+            )}
         </div>
     );
 }
