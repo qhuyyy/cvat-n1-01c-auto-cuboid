@@ -141,9 +141,11 @@ export {
 };
 
 export type { ViewsDOM, AutoCuboidDrawData, AutoCuboidBatchItem };
-export type { AutoCuboidDetection, AutoCuboidHeadingMode } from './autoCuboid';
+export type {
+    AutoCuboidDetection, AutoCuboidHeadingMode, FrameMotion, TrackOnPreviousFrame, TrackUpdate,
+} from './autoCuboid';
 export {
     selectBatchDetections, DEFAULT_BATCH_SELECTION, matchDetectionToCuboid, proposeFromDetection, applyHeadingConvention,
-    estimateFrameMotion, alignHeadingsToPrevious, HEADING_FROM_PREVIOUS_CLASSES,
+    estimateFrameMotion, alignHeadingsToPrevious, HEADING_FROM_PREVIOUS_CLASSES, associateTracks, applyFrameMotion,
 } from './autoCuboid';
 export type { PointColorMode } from './pointColors';

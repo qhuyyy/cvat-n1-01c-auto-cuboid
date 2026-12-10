@@ -36,7 +36,7 @@ interface Props {
     onDrawTrack(): void;
     onDrawShape(): void;
     onDrawAutoCuboid?(): void;
-    onReviewDetections?(): void;
+    onReviewDetections?(mode: 'shape' | 'track'): void;
     jobInstance: any;
 }
 

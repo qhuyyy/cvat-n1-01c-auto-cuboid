@@ -86,6 +86,15 @@ const componentShortcuts: Record<string, KeyMapItem> = {
         sequences: ['shift+a'],
         scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
     },
+    // N1-01C F-8
+    REVIEW_TRACKS_STANDARD_3D_CONTROLS: {
+        name: 'Review detections as tracks',
+        description: 'Each track of the frame (without a keyframe here) gets the 3D detector box of its object as a ' +
+            'new keyframe (Enter: keyframe, Esc: skip, Y: turn 180°), then the new detector boxes are proposed ' +
+            'one by one and become tracks',
+        sequences: ['shift+t'],
+        scope: ShortcutScope['3D_ANNOTATION_WORKSPACE_CONTROLS'],
+    },
     // N1-01C F-3
     SNAP_TO_DETECTOR_STANDARD_3D_CONTROLS: {
         name: 'Snap cuboid to detector',
@@ -214,7 +223,7 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
             });
     };
 
-    const handleReviewDetections = (event: KeyboardEvent | undefined): void => {
+    const handleReviewDetections = (event: KeyboardEvent | undefined, mode: 'shape' | 'track' = 'shape'): void => {
         preventDefault(event);
         if (activeControl === ActiveControl.DRAW_CUBOID) {
             canvasInstance.cancel();
@@ -228,7 +237,7 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
         reviewPending.current = true;
         startDetectionReview(
             canvasInstance, label.name, jobInstance, frame, states, () => frameRef.current === startFrame,
-            onCreateAnnotations,
+            onCreateAnnotations, mode,
         ).then((started) => {
             if (started) onAutoCuboidStart(labelID);
         }).finally(() => {
@@ -330,7 +339,10 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
             handleAutoCuboidMode(event);
         },
         REVIEW_DETECTIONS_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
-            handleReviewDetections(event);
+            handleReviewDetections(event, 'shape');
+        },
+        REVIEW_TRACKS_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
+            handleReviewDetections(event, 'track');
         },
         SNAP_TO_DETECTOR_STANDARD_3D_CONTROLS: (event: KeyboardEvent | undefined) => {
             handleSnapToDetector(event);

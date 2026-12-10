@@ -24,7 +24,8 @@ import { getDetectorSettings, setDetectorSettings } from 'utils/auto-cuboid-dete
 interface Props {
     labelName: string | null;
     onDrawAuto(): void;
-    onReviewDetections?(): void;
+    // N1-01C F-8: shape: new boxes as shapes (Shift+A); track: keyframes of the tracks, new boxes as tracks (Shift+T)
+    onReviewDetections?(mode: 'shape' | 'track'): void;
 }
 
 const HEADING_OPTIONS: { value: HeadingMode; label: string }[] = [
@@ -243,21 +244,38 @@ function AutoCuboidSettings(props: Props): JSX.Element {
                 </Col>
             </Row>
             {onReviewDetections && (
-                <Row justify='space-around' style={{ marginTop: 4 }}>
-                    <Col span={24}>
+                <Row justify='space-between' gutter={4} style={{ marginTop: 4 }}>
+                    <Col span={12}>
                         <CVATTooltip
                             title={`Run the 3D detector "${detector.functionId}" on this frame and propose its boxes ` +
                                 'one by one, nearest first (score ≥ 0.4 for car and truck, 0.5 otherwise, ' +
                                 'within 30 m, classes with a job label, ' +
-                                'objects not annotated yet). Enter: accept (label of the detector class) and next, ' +
+                                'objects not annotated yet). Accepted boxes are shapes (this frame only). ' +
+                                'Enter: accept (label of the detector class) and next, ' +
                                 'Esc: skip, Y: turn 180°. Shortcut: Shift+A.'}
                         >
                             <Button
                                 className='cvat-draw-cuboid-review-detections-button'
-                                onClick={onReviewDetections}
+                                onClick={() => onReviewDetections('shape')}
                                 style={{ width: '100%' }}
                             >
-                                Review detections
+                                Review: Shape
+                            </Button>
+                        </CVATTooltip>
+                    </Col>
+                    <Col span={12}>
+                        <CVATTooltip
+                            title={'Tracks: first each track of this frame (without a keyframe here) gets the ' +
+                                'detector box of its object as a new keyframe (Enter: keyframe, Esc: skip, ' +
+                                'Y: turn 180°), the size of the track is kept; then the new detector boxes are ' +
+                                'proposed and become tracks. Shortcut: Shift+T.'}
+                        >
+                            <Button
+                                className='cvat-draw-cuboid-review-tracks-button'
+                                onClick={() => onReviewDetections('track')}
+                                style={{ width: '100%' }}
+                            >
+                                Review: Track
                             </Button>
                         </CVATTooltip>
                     </Col>

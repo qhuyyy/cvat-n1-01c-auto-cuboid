@@ -203,7 +203,7 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
     }
 
     // N1-01C F9: review of the detector boxes of the frame, one by one (Enter accepts, Esc skips)
-    private onReviewDetections = (): void => {
+    private onReviewDetections = (mode: 'shape' | 'track'): void => {
         const {
             canvasInstance, shapeType, onDrawStart, labels, jobInstance,
         } = this.props;
@@ -217,9 +217,9 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
         const { frame, states } = current();
         startDetectionReview(
             canvasInstance, selectedLabel.name, jobInstance, frame, states, () => current().frame === frame,
-            (created) => (getCVATStore().dispatch as any)(createAnnotationsAsync(created)),
+            (created) => (getCVATStore().dispatch as any)(createAnnotationsAsync(created)), mode,
         ).then((started) => {
-            if (started) onDrawStart(shapeType, selectedLabel.id, ObjectType.SHAPE);
+            if (started) onDrawStart(shapeType, selectedLabel.id, mode === 'track' ? ObjectType.TRACK : ObjectType.SHAPE);
         });
     };
 

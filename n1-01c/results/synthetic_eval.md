@@ -1,6 +1,6 @@
 # N1-01C — synthetic algorithm test results
 
-Generated: 2026-12-09T16:52:09.517Z. **Dataset: SYNTHETIC** (simulated 32-beam LiDAR, `n1-01c/tools/lidar_sim.mjs`). Not nuScenes.
+Generated: 2026-12-10T15:46:24.568Z. **Dataset: SYNTHETIC** (simulated 32-beam LiDAR, `n1-01c/tools/lidar_sim.mjs`). Not nuScenes.
 
 | Test | Expected | Status | Conf. | Points | Yaw err (°, mod 180) | Center err XY (m) | Center err Z (m) | |ΔL|,|ΔW|,|ΔH| (m) | Pass |
 |---|---|---|---|---:|---:|---:|---:|---|---|
@@ -27,5 +27,6 @@ Generated: 2026-12-09T16:52:09.517Z. **Dataset: SYNTHETIC** (simulated 32-beam L
 | 19. Snap to detector: matching (logic) | Same class first, score >= 0.3, overlap or center inside; BEV IoU | ok | high | 0 |  |  |  |  | PASS (car=10.4@iou0.62, ped=pedestrian, none=null, iou=1.000/0.333) |
 | 20. Frame motion from detector boxes (logic) | RANSAC on box pairs, moving objects left out, null if too few | ok | high | 0 |  |  |  |  | PASS (angle=0.0606, t=(-4.197, 0.495), inliers=6, fewBoxes=null) |
 | 21. Heading from the previous frame (logic) | Flipped box turned, right / undirected / new boxes kept | ok | high | 0 |  |  |  |  | PASS (turned=true,false,false,false, matched=true,true,false,false) |
+| 22. Tracks: update from the detector (logic) | Each track its own box (velocity, size kept, heading of the track); gone track and new car not used | ok | high | 0 |  |  |  |  | PASS (updates=1:0t 2:1 4:3, unmatched=3) |
 
 Dimension errors come only from the prior vs the GT size (prior mode). Warnings per case are in the JSON file.

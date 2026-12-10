@@ -38,6 +38,7 @@ import {
     OrientationVisibility, CameraAction, Canvas3d, ViewsDOM,
 } from 'cvat-canvas3d-wrapper';
 import { prefetchDetections } from 'utils/auto-cuboid-detector';
+import { currentTrackUpdate, currentReviewObjectType } from 'utils/auto-cuboid-start';
 
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { EventScope } from 'cvat-logger';
@@ -710,6 +711,8 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
         }
 
         state.objectType = state.objectType || activeObjectType;
+        // N1-01C F-8: a reviewed detector box is a shape (Shift+A) or a track (Shift+T)
+        if (autoCuboid?.batch) state.objectType = currentReviewObjectType();
         // N1-01C: an accepted detector box of another class gets the label of that class (if the job has it);
         // the selected label stays for the next objects
         const detectorLabel = autoCuboid?.source === 'detector' && autoCuboid.warnings?.includes('detector_other_class') ?
@@ -763,6 +766,17 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             const size = [d.length, d.width, d.height]
                 .map((v: number) => (typeof v === 'number' ? v.toFixed(2) : '?')).join(' x ');
             const turned = detail.manualQuarterTurns ? `, turned ${detail.manualQuarterTurns * 90}° by hand` : '';
+            // N1-01C F-8: a track update of Review detections (a new keyframe of the selected track)
+            const trackUpdate = currentTrackUpdate();
+            if (trackUpdate) {
+                message.info({
+                    key: statusKey,
+                    duration: 0,
+                    content: `${trackUpdate}, ${size} m${turned}. ` +
+                        'Enter: new keyframe here, Esc: skip this track, Y: turn 180°',
+                });
+                return;
+            }
             message.info({
                 key: statusKey,
                 duration: 0,

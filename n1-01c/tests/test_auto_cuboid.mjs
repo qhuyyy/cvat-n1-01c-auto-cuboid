@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
     estimateCuboid, angularDistance, pickDetection, proposeFromDetection,
     rotateProposal, turnProposalManually, applyHeadingConvention, selectBatchDetections, matchDetectionToCuboid, bevIoU,
-    estimateFrameMotion, applyFrameMotion, alignHeadingsToPrevious,
+    estimateFrameMotion, applyFrameMotion, alignHeadingsToPrevious, associateTracks,
 } from '../../cvat-canvas3d/src/typescript/autoCuboid.ts';
 import { computePointColors, valueRange, rainbow } from '../../cvat-canvas3d/src/typescript/pointColors.ts';
 import { simulate, clickNearCenter, mulberry32 } from '../tools/lidar_sim.mjs';
@@ -411,6 +411,41 @@ const sweepPass = sweepErr[Math.floor(sweepErr.length * 0.9)] <= 5;
     record('21. Heading from the previous frame (logic)', 'Flipped box turned, right / undirected / new boxes kept',
         { status: 'ok', confidence: 'high', clusterSize: 0, warnings: [], diagnostics: { elapsedMs: 0 } }, null, pass,
         `turned=${r.turned.join()}, matched=${r.matched.join()}`);
+}
+
+// ---------- 22. F-8 tracks: each track gets the detector box of its object on the next frame (logic) ----------
+{
+    const d = (x, y, yaw, label = 'car', extra = {}) => ({ x, y, z: -1, l: 4.5, w: 1.9, h: 1.6, yaw, score: 0.8, label, ...extra });
+    const motion = { angle: 0.05, tx: -3, ty: 0.4, inliers: 20 };
+    // tracks on the previous frame (CVAT convention, front axis 0); track 2 drives 6 m per frame along x
+    const tracks = [
+        { id: 1, className: 'car', points: [10, 3, -1, 0, 0, 0.1, 4.2, 1.8, 1.5] },
+        { id: 2, className: 'car', points: [-8, -6, -1, 0, 0, 0, 4.4, 1.9, 1.6], velocity: [6, 0] },
+        { id: 3, className: 'car', points: [20, -10, -1, 0, 0, 0, 4.4, 1.9, 1.6] }, // gone: no box
+        { id: 4, className: 'pedestrian', points: [5, 5, -1, 0, 0, 0, 0.7, 0.7, 1.7] },
+    ];
+    const at = (t, dx = 0, dy = 0) => applyFrameMotion(motion, t.points[0] + dx, t.points[1] + dy, t.points[5]);
+    const m1 = at(tracks[0]); const m2 = at(tracks[1], 6, 0); const m4 = at(tracks[3]);
+    const dets = [
+        d(m1[0] + 0.3, m1[1], m1[2] + Math.PI, 'car', { l: 4.8, h: 1.7 }), // track 1, flipped by the detector
+        d(m2[0], m2[1] + 0.2, m2[2]), // track 2 where its velocity puts it
+        d(m1[0] + 6, m1[1] + 3, 0.5), // a new car
+        d(m4[0] + 0.4, m4[1], m4[2] + Math.PI, 'pedestrian', { l: 0.6, w: 0.6, h: 1.8 }), // track 4, undirected
+        d(m2[0] - 3, m2[1], 0, 'car', { score: 0.2 }), // low score
+    ];
+    const r = associateTracks(dets, tracks, motion, (c) => c !== 'pedestrian', 0);
+    const u = new Map(r.updates.map((x) => [x.id, x]));
+    const noVelocity = associateTracks(dets, tracks.map(({ velocity, ...t }) => t), motion, (c) => c !== 'pedestrian', 0);
+    const pass = u.get(1)?.source === dets[0] && u.get(1).turned && Math.abs(u.get(1).detection.l - 4.2) < 1e-9 &&
+        Math.abs(u.get(1).detection.z - (dets[0].z - 1.7 / 2 + 1.5 / 2)) < 1e-9 &&
+        angularDistance(u.get(1).detection.yaw, m1[2], 2 * Math.PI) < 0.05 &&
+        u.get(2)?.source === dets[1] && !u.get(2).turned && !u.has(3) && u.get(4)?.source === dets[3] && !u.get(4).turned &&
+        r.unmatched.join() === '3' && !r.used.has(dets[2]) && r.predicted.length === 4 &&
+        !noVelocity.updates.some((x) => x.id === 2);
+    record('22. Tracks: update from the detector (logic)',
+        'Each track its own box (velocity, size kept, heading of the track); gone track and new car not used',
+        { status: 'ok', confidence: 'high', clusterSize: 0, warnings: [], diagnostics: { elapsedMs: 0 } }, null, pass,
+        `updates=${r.updates.map((x) => `${x.id}:${dets.indexOf(x.source)}${x.turned ? 't' : ''}`).join(' ')}, unmatched=${r.unmatched.join()}`);
 }
 
 const summary = { generatedAt: new Date().toISOString(), dataset: 'SYNTHETIC (lidar_sim.mjs)', priors: PRIORS, gtSizes: GT_SIZE, rows, sweep, failures };

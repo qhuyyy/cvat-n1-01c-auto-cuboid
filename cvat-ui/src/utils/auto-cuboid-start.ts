@@ -11,9 +11,13 @@ import Modal from 'antd/lib/modal';
 import {
     Canvas3d, AutoCuboidBatchItem, selectBatchDetections, DEFAULT_BATCH_SELECTION, matchDetectionToCuboid,
     proposeFromDetection, applyHeadingConvention, estimateFrameMotion, alignHeadingsToPrevious,
-    HEADING_FROM_PREVIOUS_CLASSES,
+    HEADING_FROM_PREVIOUS_CLASSES, associateTracks, applyFrameMotion,
 } from 'cvat-canvas3d-wrapper';
-import type { AutoCuboidDetection } from 'cvat-canvas3d-wrapper';
+import type {
+    AutoCuboidDetection, FrameMotion, TrackOnPreviousFrame, TrackUpdate,
+} from 'cvat-canvas3d-wrapper';
+import { getCVATStore } from 'cvat-store';
+import { activateObject } from 'actions/annotation-actions';
 import {
     ShapeType, ObjectType, ObjectState, Source, getCore,
 } from 'cvat-core-wrapper';
@@ -91,6 +95,186 @@ async function alignWithPreviousFrame(
     return { detections: aligned.detections, turned, matched: aligned.matched.filter(Boolean).length };
 }
 
+// N1-01C F-8: the tracks of the frame (cuboid tracks without a keyframe here, shown, not locked) get the detector box
+// of their object as a new keyframe, one by one before the new boxes (Enter: keyframe, Esc: skip, Y: turn). The box
+// of a track on the previous frame is moved by the motion of the sensor (estimated from the detector boxes, CVAT has
+// no ego pose) and by the motion of the object over the frame before (constant velocity, when the track is there),
+// then associated with the detector boxes of score >= 0.4 (associateTracks). nuScenes mini_val, 10 sweeps
+// (n1-01c/results/tracks_minival_s10*.md): the track gets the box of its object 91.6% (0.5 s between frames) /
+// 81.9% (2 s), another box 3.9% / 5.8%; a CVAT track left as is (no motion) 27.0% / 2.5%.
+// Without a motion estimate (first frame, too few boxes) no update is offered: the held box is too far off.
+
+interface TrackUpdateItem {
+    update: TrackUpdate;
+    clientID: number;
+    labelName: string;
+    serverID: number | null;
+}
+
+const isOpenTrack = (state: any): boolean => state.objectType === ObjectType.TRACK &&
+    state.shapeType === ShapeType.CUBOID && !state.outside && Array.isArray(state.points);
+
+async function frameMotion(
+    jobInstance: any, from: number, to: number, toDetections: AutoCuboidDetection[] | null, functionId: string,
+): Promise<FrameMotion | null> {
+    if (from < jobInstance.startFrame) return null;
+    const [a, b] = await Promise.all([
+        getFrameDetections(jobInstance, from, functionId),
+        toDetections ? Promise.resolve(toDetections) : getFrameDetections(jobInstance, to, functionId),
+    ]);
+    return estimateFrameMotion(a, b);
+}
+
+async function planTrackUpdates(
+    jobInstance: any, frame: number, detections: AutoCuboidDetection[], states: any[], functionId: string,
+): Promise<{
+    items: TrackUpdateItem[]; tracks: number; noMotion: boolean; used: Set<AutoCuboidDetection>;
+    predicted: number[][];
+}> {
+    const empty = {
+        items: [], tracks: 0, noMotion: false, used: new Set<AutoCuboidDetection>(), predicted: [],
+    };
+    const here = states.filter((state) => isOpenTrack(state) && !state.keyframe && !state.lock && !state.hidden);
+    if (!here.length || frame - 1 < jobInstance.startFrame) return { ...empty, tracks: here.length };
+    const motion = await frameMotion(jobInstance, frame - 1, frame, detections, functionId);
+    if (!motion) return { ...empty, tracks: here.length, noMotion: true };
+    const previous = new Map<number, any>((await jobInstance.annotations.get(frame - 1, false, []))
+        .filter(isOpenTrack).map((state: any) => [state.clientID, state]));
+    // velocity of each track over the frame before (k-2 -> k-1), when it is on both frames
+    const velocity = new Map<number, [number, number]>();
+    if (frame - 2 >= jobInstance.startFrame) {
+        try {
+            const before = (await jobInstance.annotations.get(frame - 2, false, [])).filter(isOpenTrack);
+            const motionBefore = before.length ? await frameMotion(jobInstance, frame - 2, frame - 1, null, functionId) : null;
+            if (motionBefore) {
+                for (const state of before) {
+                    const prev = previous.get(state.clientID);
+                    if (!prev) continue;
+                    const [x, y] = applyFrameMotion(motionBefore, state.points[0], state.points[1], 0);
+                    const v: [number, number] = [prev.points[0] - x, prev.points[1] - y];
+                    // parked (less than 0.3 m): still
+                    if (Math.hypot(v[0], v[1]) >= 0.3) velocity.set(state.clientID, v);
+                }
+            }
+        } catch {
+            velocity.clear();
+        }
+    }
+    const input: (TrackOnPreviousFrame & { state: any })[] = here
+        .filter((state) => previous.has(state.clientID))
+        .map((state) => ({
+            id: state.clientID,
+            points: previous.get(state.clientID).points,
+            className: canonicalClassName(state.label.name),
+            ...(velocity.has(state.clientID) ? { velocity: velocity.get(state.clientID) } : {}),
+            state,
+        }));
+    const { updates, used, predicted } = associateTracks(
+        detections, input, motion,
+        (className) => HEADING_FROM_PREVIOUS_CLASSES.includes(className) &&
+            resolveHeadingMode(className).mode === 'directed',
+        getFrontAxis(),
+    );
+    const byId = new Map(input.map((item) => [item.id, item.state]));
+    return {
+        items: updates.map((update) => {
+            const state = byId.get(update.id);
+            return {
+                update, clientID: state.clientID, labelName: state.label.name, serverID: state.serverID ?? null,
+            };
+        }),
+        tracks: here.length,
+        noMotion: false,
+        used,
+        predicted: predicted.map((box) => [box.x, box.y, box.z, 0, 0, box.yaw, box.l, box.w, box.h]),
+    };
+}
+
+// object type of the boxes accepted in the current review: shapes (Shift+A) or tracks (Shift+T)
+let reviewObjectType: ObjectType = ObjectType.SHAPE;
+export function currentReviewObjectType(): ObjectType {
+    return reviewObjectType;
+}
+
+// the current track update (for the status line of the canvas), null: none
+let trackUpdateStatus: string | null = null;
+export function currentTrackUpdate(): string | null {
+    return trackUpdateStatus;
+}
+
+// shows the updates one by one; resolves with the counts, stopped: the annotator left (frame change, other object)
+async function reviewTrackUpdates(
+    canvasInstance: Canvas3d, jobInstance: any, frame: number, items: TrackUpdateItem[],
+    stillCurrent: () => boolean,
+): Promise<{ accepted: number; skipped: number; stopped: boolean }> {
+    const dom = canvasInstance.html().perspective;
+    let accepted = 0; let skipped = 0;
+    try {
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            if (!stillCurrent()) return { accepted, skipped, stopped: true };
+            // the proposal is cleared when another object gets selected: select the track first
+            (getCVATStore().dispatch as any)(activateObject(item.clientID, null, null));
+            const moved = item.update.distance;
+            trackUpdateStatus = `Track update ${i + 1}/${items.length}: ${item.labelName} track` +
+                `${item.serverID ? ` #${item.serverID}` : ''} (detector box ${moved.toFixed(1)} m from the ` +
+                `predicted position${item.update.turned ? ', turned to the track heading' : ''})`;
+            const outcome = new Promise<'accept' | 'skip' | 'stop'>((resolve) => {
+                const finish = (result: 'accept' | 'skip' | 'stop'): void => {
+                    dom.removeEventListener('canvas.edited', onEdited);
+                    dom.removeEventListener('canvas.autocuboid', onCanceled);
+                    resolve(result);
+                };
+                const onEdited = (event: Event): void => {
+                    const { detail } = event as CustomEvent;
+                    if (detail?.replace && detail.state?.clientID === item.clientID) finish('accept');
+                };
+                const onCanceled = (event: Event): void => {
+                    const { detail } = event as CustomEvent;
+                    if (detail?.trigger === 'replace_cancel' && detail.clientID === item.clientID) {
+                        finish(detail.reason === 'escape' ? 'skip' : 'stop');
+                    }
+                };
+                dom.addEventListener('canvas.edited', onEdited);
+                dom.addEventListener('canvas.autocuboid', onCanceled);
+                // the canvas may still be applying the previous keyframe: a few attempts
+                let attempts = 0;
+                const show = (): void => {
+                    if (!stillCurrent()) { finish('stop'); return; }
+                    const shown = canvasInstance.proposeReplacement(item.clientID, item.update.detection, {
+                        ...autoCuboidLabelConfig(item.labelName),
+                        detector: {
+                            getDetections: () => Promise.resolve([item.update.detection]),
+                            options: { scoreThreshold: DETECTOR_THRESHOLD },
+                        },
+                    });
+                    if (!shown) {
+                        if (++attempts < 20) setTimeout(show, 100); else finish('skip');
+                    }
+                };
+                setTimeout(show, 0);
+            });
+            const result = await outcome;
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: `track_update_${result}`,
+                obj_id: item.clientID,
+                server_id: item.serverID,
+                label: item.labelName,
+                score: item.update.source.score,
+                distance: item.update.distance,
+                turned: item.update.turned,
+                frame,
+            });
+            if (result === 'stop') return { accepted, skipped, stopped: true };
+            if (result === 'accept') accepted++; else skipped++;
+        }
+        return { accepted, skipped, stopped: false };
+    } finally {
+        trackUpdateStatus = null;
+    }
+}
+
 // N1-01C F-4: boxes with score >= ACCEPT_ALL_SCORE can be added at once, after an explicit confirmation
 // (the rest is reviewed one by one). On nuScenes mini_val (n1-01c/results/policy_minival_s10.md), >= 0.8:
 // 10.9 boxes per frame, 0.01 wrong per frame, 8% with IoU < 0.5 and 1.5% turned the wrong way (unchecked).
@@ -130,18 +314,22 @@ export async function startDetectionReview(
     canvasInstance: Canvas3d, labelName: string, jobInstance: any, frame: number, states: any[],
     stillCurrent: () => boolean = () => true,
     createStates: ((created: ObjectState[]) => Promise<unknown>) | null = null,
+    // N1-01C F-8: shape (Shift+A): new boxes as shapes, the tracks are left as they are; track (Shift+T): the
+    // tracks of the frame get a keyframe first, new boxes as tracks
+    mode: 'shape' | 'track' = 'shape',
 ): Promise<boolean> {
     const key = 'cvat-auto-cuboid-status';
+    const title = mode === 'track' ? 'Review tracks' : 'Review detections';
     const settings = getDetectorSettings();
     if (!jobInstance) return false;
-    message.loading({ key, content: `Review detections: running the 3D detector "${settings.functionId}"...`, duration: 0 });
+    message.loading({ key, content: `${title}: running the 3D detector "${settings.functionId}"...`, duration: 0 });
     let detections;
     try {
         detections = await getFrameDetections(jobInstance, frame, settings.functionId);
         // the next frame is detected while this one is reviewed
         prefetchDetections(jobInstance, frame);
     } catch (error) {
-        message.error({ key, content: `Review detections: the detector "${settings.functionId}" failed (${error})` });
+        message.error({ key, content: `${title}: the detector "${settings.functionId}" failed (${error})` });
         return false;
     }
     // another frame or another action in the meantime: no review
@@ -174,17 +362,58 @@ export async function startDetectionReview(
         message.destroy(key);
         return false;
     }
-    const existing = states
-        .filter((state) => state.shapeType === ShapeType.CUBOID && !state.outside && Array.isArray(state.points))
-        .map((state) => state.points);
+    // F-8: the tracks of the frame first (a failure there only skips them)
+    let tracks = {
+        items: [] as TrackUpdateItem[], tracks: 0, noMotion: false, used: new Set<AutoCuboidDetection>(),
+        predicted: [] as number[][],
+    };
+    try {
+        tracks = await planTrackUpdates(jobInstance, frame, detections, states, settings.functionId);
+    } catch {
+        tracks.items = [];
+    }
+    if (!stillCurrent()) {
+        message.destroy(key);
+        return false;
+    }
+    let trackNote = '';
+    if (mode === 'track' && tracks.items.length) {
+        message.destroy(key);
+        const reviewed = await reviewTrackUpdates(canvasInstance, jobInstance, frame, tracks.items, stillCurrent);
+        trackNote = `tracks: ${reviewed.accepted} keyframes added, ${reviewed.skipped} skipped` +
+            `${tracks.tracks > tracks.items.length ? `, ${tracks.tracks - tracks.items.length} without a box` : ''}`;
+        if (reviewed.stopped || !stillCurrent()) {
+            message.info({ key, content: `${title} stopped (${trackNote})`, duration: 4 });
+            return false;
+        }
+    } else if (mode === 'track' && tracks.tracks) {
+        trackNote = tracks.noMotion ?
+            `${tracks.tracks} tracks not updated (no motion estimate from frame ${frame - 1})` :
+            `${tracks.tracks} tracks without a detector box`;
+    }
+    if (trackNote) headingNote = `${headingNote}; ${trackNote}`;
+    // the tracks without a keyframe here are where they are predicted, not where CVAT holds them
+    const existing = [
+        ...states
+            .filter((state) => state.shapeType === ShapeType.CUBOID && !state.outside && Array.isArray(state.points))
+            // without a prediction (no motion estimate) the held box is all there is
+            .filter((state) => state.objectType !== ObjectType.TRACK || state.keyframe || !tracks.predicted.length)
+            .map((state) => state.points),
+        ...tracks.predicted,
+    ];
     const { selected, skipped } = selectBatchDetections(
-        detections, existing, (cls) => !!findLabelForClass(jobInstance.labels, cls), DEFAULT_BATCH_SELECTION,
+        detections.filter((detection) => !tracks.used.has(detection)), existing,
+        (cls) => !!findLabelForClass(jobInstance.labels, cls), DEFAULT_BATCH_SELECTION,
     );
     const details = `${detections.length} detector boxes: ${skipped.annotated} already annotated, ` +
         `${skipped.lowScore} low score, ${skipped.farAway} beyond ` +
         `${DEFAULT_BATCH_SELECTION.maxRange} m, ${skipped.noLabel} without a job label`;
     if (!selected.length) {
-        message.info({ key, content: `Review detections: nothing to review (${details})`, duration: 6 });
+        message.info({
+            key,
+            content: `${title}: no new box to review (${details}${trackNote ? `; ${trackNote}` : ''})`,
+            duration: 6,
+        });
         return false;
     }
     let batch: AutoCuboidBatchItem[] = selected.map((detection) => {
@@ -198,7 +427,7 @@ export async function startDetectionReview(
     });
     message.destroy(key);
     if (headingNote) {
-        message.info({ key: 'cvat-auto-cuboid-heading', content: `Review detections${headingNote}`, duration: 4 });
+        message.info({ key: 'cvat-auto-cuboid-heading', content: `${title}${headingNote}`, duration: 4 });
     }
     // F-4: the confident boxes at once (explicit confirmation), the rest one by one
     const confident = batch.filter((item) => item.detection.score >= ACCEPT_ALL_SCORE);
@@ -219,7 +448,7 @@ export async function startDetectionReview(
                     proposeFromDetection(item.detection, null, item.labelName), item.heading,
                 );
                 return new (getCore().classes.ObjectState)({
-                    objectType: ObjectType.SHAPE,
+                    objectType: mode === 'track' ? ObjectType.TRACK : ObjectType.SHAPE,
                     shapeType: ShapeType.CUBOID,
                     source: Source.AUTO,
                     frame,
@@ -234,7 +463,7 @@ export async function startDetectionReview(
             if (!batch.length) {
                 message.success({
                     key,
-                    content: `Review detections: ${created.length} boxes added (score ≥ ${ACCEPT_ALL_SCORE}), ` +
+                    content: `${title}: ${created.length} boxes added (score ≥ ${ACCEPT_ALL_SCORE}), ` +
                         'nothing else to review. Save to keep them.',
                     duration: 6,
                 });
@@ -242,11 +471,12 @@ export async function startDetectionReview(
             }
             message.info({
                 key,
-                content: `Review detections: ${created.length} boxes added, reviewing the other ${batch.length}`,
+                content: `${title}: ${created.length} boxes added, reviewing the other ${batch.length}`,
                 duration: 3,
             });
         }
     }
+    reviewObjectType = mode === 'track' ? ObjectType.TRACK : ObjectType.SHAPE;
     canvasInstance.cancel();
     canvasInstance.draw({
         enabled: true,

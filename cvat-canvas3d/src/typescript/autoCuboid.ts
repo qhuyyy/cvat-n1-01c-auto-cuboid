@@ -1411,3 +1411,105 @@ export function alignHeadingsToPrevious(
     });
     return { detections: out, matched, turned };
 }
+
+// N1-01C F-8: tracks. The value of a CVAT track on a frame after its last keyframe is that keyframe unchanged, but
+// the point cloud of each frame is in the coordinates of the sensor, which moves: on nuScenes the held box overlaps
+// the object of the next key frame with a bird's-eye IoU of 0.09 on average (n1-01c/results/propagation_*).
+// associateTracks predicts the box of each track on the next frame by the motion of the sensor (estimateFrameMotion;
+// right for parked objects, behind for moving ones) and gives it the detector box of the same object, one detector
+// box per track at most: pairs of a track and a detector box (score >= scoreThreshold) qualify when their centers
+// are within maxDistance or the boxes overlap (IoU >= minIoU); the best pairs are taken first (same class, then
+// larger overlap, then closer). The update keeps the track: its size (keepSize, the object is rigid) on the ground
+// of the detector box, and the heading turned by 180° when it is more than 90° from the track (isDirected classes).
+// Nothing is created or changed: the updates are proposals (Enter writes a keyframe in CVAT).
+
+export interface TrackOnPreviousFrame {
+    id: number;
+    // CVAT cuboid points of the track on the previous frame [x, y, z, rx, ry, rz, l, w, h]
+    points: ArrayLike<number>;
+    className: string;
+    // displacement of the object over the last frame step, in the coordinates of the previous frame (constant
+    // velocity: the track box moved by it before the sensor motion); omitted: assumed still
+    velocity?: [number, number];
+}
+
+export interface TrackUpdate {
+    id: number;
+    // the update as a detector box (detector heading convention): the source detection with the track's size / heading
+    detection: AutoCuboidDetection;
+    source: AutoCuboidDetection;
+    predicted: { x: number; y: number; z: number; yaw: number; l: number; w: number; h: number };
+    iou: number;
+    distance: number;
+    turned: boolean;
+}
+
+export interface TrackAssociationOptions {
+    scoreThreshold: number;
+    maxDistance: number;
+    minIoU: number;
+    keepSize: boolean;
+}
+
+// scoreThreshold 0.4 (n1-01c/results/tracks_minival_s10*.md): tracks of objects gone on the next frame offered a box
+// 42.2% -> 25.6% (0.5 s) / 31.6% -> 20.8% (2 s) of 0.3, right updates 92.1% -> 91.6% / 82.0% -> 81.9%
+export const DEFAULT_TRACK_ASSOCIATION: TrackAssociationOptions = {
+    scoreThreshold: 0.4, maxDistance: 2.0, minIoU: 0.1, keepSize: true,
+};
+
+export function associateTracks(
+    detections: AutoCuboidDetection[], tracks: TrackOnPreviousFrame[], motion: FrameMotion | null,
+    isDirected: (className: string) => boolean, frontAxis = 0, options: Partial<TrackAssociationOptions> = {},
+): {
+    updates: TrackUpdate[]; unmatched: number[]; used: Set<AutoCuboidDetection>; predicted: TrackUpdate['predicted'][];
+} {
+    const opts = { ...DEFAULT_TRACK_ASSOCIATION, ...options };
+    const predicted = tracks.map((track) => {
+        const p = track.points;
+        const yaw0 = p[5] + (frontAxis * Math.PI) / 2;
+        const [vx, vy] = track.velocity ?? [0, 0];
+        const [x, y, yaw] = motion ? applyFrameMotion(motion, p[0] + vx, p[1] + vy, yaw0) : [p[0] + vx, p[1] + vy, yaw0];
+        // front along y (odd frontAxis): the length of the detector convention is the CVAT size along y
+        const swap = Math.abs(frontAxis) % 2 === 1;
+        return { x, y, z: p[2], yaw, l: swap ? p[7] : p[6], w: swap ? p[6] : p[7], h: p[8] };
+    });
+    const pairs: { t: number; d: AutoCuboidDetection; same: boolean; iou: number; distance: number }[] = [];
+    tracks.forEach((track, t) => {
+        const box = predicted[t];
+        for (const d of detections) {
+            if (!(d.score >= opts.scoreThreshold)) continue;
+            const distance = Math.hypot(d.x - box.x, d.y - box.y);
+            if (distance > opts.maxDistance + Math.max(box.l, d.l)) continue;
+            const iou = bevIoU(box, d);
+            if (distance > opts.maxDistance && iou < opts.minIoU) continue;
+            pairs.push({ t, d, same: sameClass(track.className, d.label), iou, distance });
+        }
+    });
+    pairs.sort((a, b) => (Number(b.same) - Number(a.same)) || (b.iou - a.iou) || (a.distance - b.distance));
+    const used = new Set<AutoCuboidDetection>();
+    const byTrack = new Map<number, TrackUpdate>();
+    for (const pair of pairs) {
+        if (used.has(pair.d) || byTrack.has(pair.t)) continue;
+        used.add(pair.d);
+        const track = tracks[pair.t];
+        const box = predicted[pair.t];
+        const d = pair.d;
+        const turned = isDirected(track.className) && angularDistance(d.yaw, box.yaw, 2 * Math.PI) > Math.PI / 2;
+        const yaw = turned ? Math.atan2(Math.sin(d.yaw + Math.PI), Math.cos(d.yaw + Math.PI)) : d.yaw;
+        const size = opts.keepSize ? { l: box.l, w: box.w, h: box.h } : { l: d.l, w: d.w, h: d.h };
+        byTrack.set(pair.t, {
+            id: track.id,
+            detection: { ...d, yaw, ...size, z: d.z - d.h / 2 + size.h / 2 },
+            source: d,
+            predicted: box,
+            iou: pair.iou,
+            distance: pair.distance,
+            turned,
+        });
+    }
+    const updates = tracks.map((track, t) => byTrack.get(t)).filter((u): u is TrackUpdate => !!u);
+    const unmatched = tracks.filter((track, t) => !byTrack.has(t)).map((track) => track.id);
+    return {
+        updates, unmatched, used, predicted,
+    };
+}
