@@ -6,8 +6,10 @@
 // browser (class size, size mode, heading convention, optional 3D detector). Used by the "Auto (click)" button
 // of the Draw cuboid popover and by the auto cuboid shortcut.
 
+import React from 'react';
 import message from 'antd/lib/message';
 import Modal from 'antd/lib/modal';
+import Checkbox from 'antd/lib/checkbox';
 import {
     Canvas3d, AutoCuboidBatchItem, selectBatchDetections, DEFAULT_BATCH_SELECTION, matchDetectionToCuboid,
     proposeFromDetection, applyHeadingConvention, estimateFrameMotion, alignHeadingsToPrevious,
@@ -99,9 +101,9 @@ async function alignWithPreviousFrame(
 // of their object as a new keyframe, one by one before the new boxes (Enter: keyframe, Esc: skip, Y: turn). The box
 // of a track on the previous frame is moved by the motion of the sensor (estimated from the detector boxes, CVAT has
 // no ego pose) and by the motion of the object over the frame before (constant velocity, when the track is there),
-// then associated with the detector boxes of score >= 0.4 (associateTracks). nuScenes mini_val, 10 sweeps
-// (n1-01c/results/tracks_minival_s10*.md): the track gets the box of its object 91.6% (0.5 s between frames) /
-// 81.9% (2 s), another box 3.9% / 5.8%; a CVAT track left as is (no motion) 27.0% / 2.5%.
+// then associated with the detector boxes of score >= 0.4 (car, truck) / 0.5 (associateTracks). nuScenes mini_val,
+// 10 sweeps (n1-01c/results/tracks_minival_s10*.md): the track gets the box of its object 91.5% (0.5 s between
+// frames) / 82.3% (2 s), another box 3.2% / 5.2%; a CVAT track left as is (no motion) 27.0% / 2.5%.
 // Without a motion estimate (first frame, too few boxes) no update is offered: the held box is too far off.
 
 interface TrackUpdateItem {
@@ -216,9 +218,9 @@ async function reviewTrackUpdates(
             // the proposal is cleared when another object gets selected: select the track first
             (getCVATStore().dispatch as any)(activateObject(item.clientID, null, null));
             const moved = item.update.distance;
-            trackUpdateStatus = `Track update ${i + 1}/${items.length}: ${item.labelName} track` +
-                `${item.serverID ? ` #${item.serverID}` : ''} (detector box ${moved.toFixed(1)} m from the ` +
-                `predicted position${item.update.turned ? ', turned to the track heading' : ''})`;
+            trackUpdateStatus = `Track ${i + 1}/${items.length} · ${item.labelName}` +
+                `${item.serverID ? ` #${item.serverID}` : ''} · box ${moved.toFixed(1)} m from the prediction` +
+                `${item.update.turned ? ' · turned to the track heading' : ''}`;
             const outcome = new Promise<'accept' | 'skip' | 'stop'>((resolve) => {
                 const finish = (result: 'accept' | 'skip' | 'stop'): void => {
                     dom.removeEventListener('canvas.edited', onEdited);
@@ -285,16 +287,39 @@ function releaseFocus(): void {
     if (active && active !== document.body) active.blur();
 }
 
-function askAcceptAll(confident: AutoCuboidBatchItem[], remaining: number): Promise<boolean> {
+// N1-01C B3: the answer of the dialog kept for the other frames of the job when the annotator ticks it (this page only:
+// a reload asks again). Only the dialog is skipped: the boxes are still not saved until Save.
+const acceptAllChoice = new Map<number, boolean>();
+
+function askAcceptAll(
+    jobID: number, confident: AutoCuboidBatchItem[], remaining: number,
+): Promise<{ accepted: boolean; remembered: boolean }> {
+    const kept = acceptAllChoice.get(jobID);
+    if (kept !== undefined) return Promise.resolve({ accepted: kept, remembered: true });
     const perClass = new Map<string, number>();
     for (const item of confident) perClass.set(item.labelName, (perClass.get(item.labelName) ?? 0) + 1);
     const classes = [...perClass.entries()].map(([name, n]) => `${n} ${name}`).join(', ');
+    let keep = false;
+    const answer = (accepted: boolean): { accepted: boolean; remembered: boolean } => {
+        if (keep) acceptAllChoice.set(jobID, accepted);
+        return { accepted, remembered: false };
+    };
     return new Promise((resolve) => {
         Modal.confirm({
             title: `Add ${confident.length} detector boxes with score ≥ ${ACCEPT_ALL_SCORE} at once?`,
-            content: `${classes}. They are added without being reviewed (not saved until you press Save; ` +
-                'about 1 in 12 is loose and 1 in 60 faces the wrong way, check them before saving). ' +
-                (remaining ? `The other ${remaining} boxes are then reviewed one by one.` : 'No other box to review.'),
+            content: React.createElement(
+                'div',
+                null,
+                React.createElement('div', null, `${classes}. They are added without being reviewed (not saved ` +
+                    'until you press Save; about 1 in 12 is loose and 1 in 60 faces the wrong way, check them ' +
+                    'before saving). ' +
+                    (remaining ? `The other ${remaining} boxes are then reviewed one by one.` : 'No other box to review.')),
+                React.createElement(Checkbox, {
+                    className: 'cvat-auto-cuboid-accept-all-keep',
+                    style: { marginTop: 8 },
+                    onChange: (event: any) => { keep = !!event.target.checked; },
+                }, 'Same answer for the other frames of this job (until the page is reloaded)'),
+            ),
             okText: `Add ${confident.length} boxes`,
             cancelText: 'Review all one by one',
             // Enter keeps the safe choice
@@ -304,8 +329,8 @@ function askAcceptAll(confident: AutoCuboidBatchItem[], remaining: number): Prom
             transitionName: '',
             maskTransitionName: '',
             focusTriggerAfterClose: false,
-            onOk: () => { releaseFocus(); resolve(true); },
-            onCancel: () => { releaseFocus(); resolve(false); },
+            onOk: () => { releaseFocus(); resolve(answer(true)); },
+            onCancel: () => { releaseFocus(); resolve(answer(false)); },
         });
     });
 }
@@ -432,7 +457,9 @@ export async function startDetectionReview(
     // F-4: the confident boxes at once (explicit confirmation), the rest one by one
     const confident = batch.filter((item) => item.detection.score >= ACCEPT_ALL_SCORE);
     if (createStates && confident.length) {
-        const accepted = await askAcceptAll(confident, batch.length - confident.length);
+        const { accepted, remembered } = await askAcceptAll(
+            jobInstance.id, confident, batch.length - confident.length,
+        );
         if (!stillCurrent()) return false;
         jobInstance.logger.log(EventScope.debugInfo, {
             obj_name: 'auto_cuboid_proposal',
@@ -440,6 +467,7 @@ export async function startDetectionReview(
             count: confident.length,
             total: batch.length,
             threshold: ACCEPT_ALL_SCORE,
+            remembered,
             frame,
         });
         if (accepted) {

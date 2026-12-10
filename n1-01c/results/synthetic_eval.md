@@ -1,6 +1,6 @@
 # N1-01C — synthetic algorithm test results
 
-Generated: 2026-12-10T15:46:24.568Z. **Dataset: SYNTHETIC** (simulated 32-beam LiDAR, `n1-01c/tools/lidar_sim.mjs`). Not nuScenes.
+Generated: 2026-12-10T16:50:19.220Z. **Dataset: SYNTHETIC** (simulated 32-beam LiDAR, `n1-01c/tools/lidar_sim.mjs`). Not nuScenes.
 
 | Test | Expected | Status | Conf. | Points | Yaw err (°, mod 180) | Center err XY (m) | Center err Z (m) | |ΔL|,|ΔW|,|ΔH| (m) | Pass |
 |---|---|---|---|---:|---:|---:|---:|---|---|

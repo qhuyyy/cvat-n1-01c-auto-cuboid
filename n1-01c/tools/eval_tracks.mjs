@@ -77,9 +77,12 @@ const variants = [
     { name: 'true ego motion, gate 2 m', motion: 'true', opts: { scoreThreshold: 0.3 } },
     { name: 'estimated motion + velocity, gate 2 m, score >= 0.3', motion: 'est', opts: { scoreThreshold: 0.3 }, velocity: true },
     { name: 'estimated motion + velocity, gate 4 m, score >= 0.3', motion: 'est', opts: { maxDistance: 4, scoreThreshold: 0.3 }, velocity: true },
-    { name: 'estimated motion + velocity, gate 2 m, score >= 0.4 (shipped)', motion: 'est', opts: {}, velocity: true },
-    { name: 'velocity, gate 2 m, score >= 0.5', motion: 'est', opts: { scoreThreshold: 0.5 }, velocity: true },
-    { name: 'velocity, gate 2 m, score >= 0.4, detector size (keepSize off)', motion: 'est', opts: { keepSize: false }, velocity: true },
+    { name: 'estimated motion + velocity, gate 2 m, score >= 0.4', motion: 'est', opts: { scoreThreshold: 0.4, scoreByClass: {} }, velocity: true },
+    { name: 'velocity, gate 2 m, score >= 0.5', motion: 'est', opts: { scoreThreshold: 0.5, scoreByClass: {} }, velocity: true },
+    { name: 'score car/truck 0.4, others 0.5 (shipped)', motion: 'est', opts: {}, velocity: true },
+    { name: 'shipped + pedestrian gate 1 m', motion: 'est', opts: { maxDistanceByClass: { pedestrian: 1 } }, velocity: true },
+    { name: 'shipped + pedestrian gate 1.5 m', motion: 'est', opts: { maxDistanceByClass: { pedestrian: 1.5 } }, velocity: true },
+    { name: 'shipped, detector size (keepSize off)', motion: 'est', opts: { keepSize: false }, velocity: true },
 ];
 const previousOf = new Map();
 for (const [tk, t] of Object.entries(tracks)) if (t.next) previousOf.set(t.next, tk);

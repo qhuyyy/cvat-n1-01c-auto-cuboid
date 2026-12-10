@@ -772,17 +772,17 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
                 message.info({
                     key: statusKey,
                     duration: 0,
-                    content: `${trackUpdate}, ${size} m${turned}. ` +
-                        'Enter: new keyframe here, Esc: skip this track, Y: turn 180°',
+                    // N1-01C B4: short status, the keys at the end in the same order everywhere
+                    content: `${trackUpdate} · ${size} m${turned}   —   Enter keyframe · Esc skip · Y turn`,
                 });
                 return;
             }
             message.info({
                 key: statusKey,
                 duration: 0,
-                content: `Snap to detector: ${detail.detector?.label ?? 'box'} (score ` +
-                    `${typeof detail.detector?.score === 'number' ? detail.detector.score.toFixed(2) : '?'}), ` +
-                    `${size} m, yaw ${yawDeg}°${turned}. Enter: replace the cuboid, Esc: keep it, Y: turn 180°`,
+                content: `Snap · ${detail.detector?.label ?? 'box'} ` +
+                    `${typeof detail.detector?.score === 'number' ? detail.detector.score.toFixed(2) : '?'} · ` +
+                    `${size} m · yaw ${yawDeg}°${turned}   —   Enter replace · Esc keep · Y turn`,
             });
             return;
         }
@@ -916,12 +916,15 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
         } else if (detail.status === 'ground_click') {
             message.warning({ key, content: 'Auto cuboid: the click is on the ground, click on the object' });
         } else if (detail.batch) {
+            // N1-01C B4: short status: position, box, notes, then the keys
             const pos = Array.isArray(detail.points) ?
-                `, ${Math.hypot(detail.points[0], detail.points[1]).toFixed(1)} m away` : '';
+                ` · ${Math.hypot(detail.points[0], detail.points[1]).toFixed(1)} m` : '';
+            const score = typeof detail.detector?.score === 'number' ? ` ${detail.detector.score.toFixed(2)}` : '';
             message.info({
                 key,
-                content: `Review ${detail.batch.index + 1} / ${detail.batch.total}. ${head}${pos}${tail}. ` +
-                    'Enter: accept and next, Esc: skip, Shift+Esc: back to the last skipped, Y: turn 180°',
+                content: `Review ${detail.batch.index + 1}/${detail.batch.total} · ${detail.labelName ?? 'object'}` +
+                    `${score}${pos} · yaw ${yawDeg}°${notes.length ? ` · ${notes.join('; ')}` : ''}` +
+                    '   —   Enter accept · Esc skip · Shift+Esc back · Y turn',
                 duration: 0,
             });
         } else if (detail.confidence === 'low') {

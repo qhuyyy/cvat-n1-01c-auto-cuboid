@@ -1449,12 +1449,17 @@ export interface TrackAssociationOptions {
     maxDistance: number;
     minIoU: number;
     keepSize: boolean;
+    // per class of the track (canonical class name), instead of scoreThreshold / maxDistance
+    scoreByClass?: Record<string, number>;
+    maxDistanceByClass?: Record<string, number>;
 }
 
-// scoreThreshold 0.4 (n1-01c/results/tracks_minival_s10*.md): tracks of objects gone on the next frame offered a box
-// 42.2% -> 25.6% (0.5 s) / 31.6% -> 20.8% (2 s) of 0.3, right updates 92.1% -> 91.6% / 82.0% -> 81.9%
+// detector score >= 0.4 for car / truck tracks, 0.5 for the others, as in Review (n1-01c/results/tracks_minival_s10*.md,
+// 0.5 s / 2 s between frames): right updates 91.5% / 82.3%, wrong 3.2% / 5.2%, tracks of objects gone on the next
+// frame offered a box 20.6% / 17.1% (0.4 for all: 91.6% / 81.9%, 3.9% / 5.8%, 25.6% / 20.8%; 0.3: 42.2% / 31.6% gone).
+// A smaller gate for pedestrians (1 m) was measured and not kept: wrong 15.7% -> 9.5% but right 56.0% -> 52.1% (2 s).
 export const DEFAULT_TRACK_ASSOCIATION: TrackAssociationOptions = {
-    scoreThreshold: 0.4, maxDistance: 2.0, minIoU: 0.1, keepSize: true,
+    scoreThreshold: 0.5, scoreByClass: { car: 0.4, truck: 0.4 }, maxDistance: 2.0, minIoU: 0.1, keepSize: true,
 };
 
 export function associateTracks(
@@ -1476,12 +1481,14 @@ export function associateTracks(
     const pairs: { t: number; d: AutoCuboidDetection; same: boolean; iou: number; distance: number }[] = [];
     tracks.forEach((track, t) => {
         const box = predicted[t];
+        const minScore = opts.scoreByClass?.[track.className] ?? opts.scoreThreshold;
+        const maxDistance = opts.maxDistanceByClass?.[track.className] ?? opts.maxDistance;
         for (const d of detections) {
-            if (!(d.score >= opts.scoreThreshold)) continue;
+            if (!(d.score >= minScore)) continue;
             const distance = Math.hypot(d.x - box.x, d.y - box.y);
-            if (distance > opts.maxDistance + Math.max(box.l, d.l)) continue;
+            if (distance > maxDistance + Math.max(box.l, d.l)) continue;
             const iou = bevIoU(box, d);
-            if (distance > opts.maxDistance && iou < opts.minIoU) continue;
+            if (distance > maxDistance && iou < opts.minIoU) continue;
             pairs.push({ t, d, same: sameClass(track.className, d.label), iou, distance });
         }
     });

@@ -8,6 +8,7 @@ Bản fork của CVAT 2.82.1-alpha, thêm cho **3D workspace**:
 - **Tô màu point cloud** theo độ cao (z) hoặc khoảng cách tới cảm biến (chỉ hiển thị, không đổi dữ liệu).
 - **Phím A:** bật / tắt chế độ auto cuboid như phím N của Draw cuboid.
 - **Review detections (Shift+A):** detector đề xuất lần lượt mọi hộp trong frame (score ≥ 0,4 với car / truck, ≥ 0,5 với class khác, trong 30 m, chưa có cuboid), gần trước xa sau; Enter nhận và sang hộp tiếp, Esc bỏ qua, Shift+Esc quay lại hộp vừa bỏ qua. Có thể thêm một lần các hộp score ≥ 0,8 sau khi xác nhận. Hộp car / truck / bus lấy hướng (đầu / đuôi) theo cuboid của frame trước.
+- **Review tracks (Shift+T):** như Review detections nhưng cho track: trước hết mỗi track của frame (chưa có keyframe ở đây) được đề xuất hộp detector của vật đó làm keyframe mới (giữ kích thước của track), rồi các hộp mới được tạo thành track. Xem mục 4.6.
 - **Snap to detector (U):** chọn một cuboid rồi bấm U, hộp detector trên vật đó hiện ra (nét đứt) để thay; Enter thay (Ctrl+Z hoàn tác), Esc giữ nguyên.
 
 Backend CVAT **không bị sửa**; toàn bộ thay đổi nằm ở UI (`cvat-ui`, `cvat-canvas3d`). Báo cáo kỹ thuật và kết quả đo: [N1-01C_FINAL_REPORT.md](N1-01C_FINAL_REPORT.md).
@@ -84,7 +85,7 @@ python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out
 ```
 
 - Mỗi scene lấy 10 frame; PCD ghép 10 sweep và giữ intensity (detector cần dữ liệu này); kèm ảnh 6 camera làm related images.
-- Khi tạo task, đặt **Segment size = 10** để mỗi job là một scene.
+- Khi tạo task, đặt **Segment size = 10** để mỗi job là một scene, và **Chunk size = 1** (Advanced configuration). Với chunk mặc định, cả job nằm trong một chunk: job 10 frame (10 sweep, 6 camera) là một chunk 48 MB, server gửi mất ~9 s, nên mở job mất ~15 s trước khi thấy frame đầu. Chunk size chỉ đặt được lúc tạo task.
 - Scene thuộc tập *mini_val* (scene-0103, scene-0916) là scene detector chưa thấy khi train, nên dùng chúng để đánh giá.
 - Task cho phiên đo người dùng: `--study` (4 frame cố định, Segment size = 1). Xem [STUDY.md](STUDY.md).
 
@@ -123,7 +124,8 @@ Mức tin cậy **low** nghĩa là hộp cần kiểm tra kỹ (ít điểm, b�
 | **Use 3D detector** | Dùng hộp của detector khi click (cần mục 5). Không có hộp ở chỗ click → quay về ước lượng hình học |
 | **Heading** | Theo class: *Front / back* (có đầu xe), *Axis only* (chỉ trục, ví dụ barrier), *None (yaw 0)* (ví dụ traffic cone) |
 | **Front axis** | Trục cục bộ của cuboid chỉ về đầu vật thể: +X (đỏ, mặc định), +Y (xanh lá), −X, −Y. Đặt theo guideline của dự án |
-| **Review detections** | Nút dưới Auto (click), phím Shift+A: duyệt lần lượt mọi hộp detector của frame. Xem mục 4.5 |
+| **Review: Shape** | Nút dưới Auto (click), phím Shift+A: duyệt lần lượt mọi hộp detector của frame, hộp nhận là shape. Xem mục 4.5 |
+| **Review: Track** | Phím Shift+T: keyframe cho các track của frame, rồi hộp mới thành track. Xem mục 4.6 |
 
 Mọi tuỳ chọn và kích thước sửa tay được lưu trong `localStorage` của trình duyệt, theo từng người dùng / máy, chưa đồng bộ giữa các máy.
 
@@ -133,7 +135,7 @@ Thanh bên phải → **Appearance** → **Point color**: *Original*, *Height (z
 
 ### 4.4 Đổi phím tắt
 
-Phím **A** có tên *Auto cuboid mode*, phím **Shift+A** có tên *Review detections*, trong menu tài khoản (góc phải trên) → **Settings** → tab **Shortcuts**, đổi được như các phím khác của CVAT.
+Phím **A** có tên *Auto cuboid mode*, phím **Shift+A** có tên *Review detections*, phím **Shift+T** có tên *Review detections as tracks*, trong menu tài khoản (góc phải trên) → **Settings** → tab **Shortcuts**, đổi được như các phím khác của CVAT.
 
 ---
 
@@ -141,20 +143,33 @@ Phím **A** có tên *Auto cuboid mode*, phím **Shift+A** có tên *Review dete
 
 Cần 3D detector (mục 5); không cần bật *Use 3D detector*.
 
-1. Ở chế độ con trỏ, bấm **Shift+A** (hoặc nút **Review detections** trong popover Draw cuboid). Detector chạy một lần trên frame.
+1. Bấm **Shift+A** (hoặc nút **Review: Shape** trong popover Draw cuboid). Detector chạy một lần trên frame (thường đã chạy sẵn, xem *Chạy trước*). Sau khi đổi frame, một lần bấm là đủ (chế độ review của frame cũ tự kết thúc).
 2. Các hộp được giữ lại: score ≥ 0,4 với car và truck, ≥ 0,5 với class khác (đo trên nuScenes: thêm 1,2 điểm % vật thể có hộp, đổi lại thêm 0,65 hộp sai / frame, xem `policy_minival_s10.md`), tâm cách cảm biến ≤ 30 m, class có label tương ứng trong job, và chưa có cuboid nào trên vật đó (tâm hộp nằm trong một cuboid có sẵn + 0,5 m, hoặc cách tâm cuboid có sẵn ≤ 1 m). Thông báo ghi số hộp bị loại theo từng lý do.
 3. Hộp hiện lần lượt, gần trước xa sau, kèm "Review i / N", class, score, khoảng cách. **Enter**: nhận hộp (label theo class của detector) và sang hộp tiếp; **Esc**: bỏ qua; **Shift+Esc**: quay lại hộp vừa bỏ qua gần nhất (bấm nhiều lần để lùi tiếp; hộp đã nhận giữ nguyên); **Y / Shift+Y**: xoay 180° / 90° trước khi nhận. Click và double-click bị bỏ qua trong lúc duyệt.
-**Thêm một lần các hộp chắc chắn:** nếu có hộp score ≥ 0,8, trước khi duyệt CVAT hỏi có thêm luôn các hộp đó không (ghi số hộp theo class). Nút mặc định (Enter) là **Review all one by one**; chọn **Add N boxes** thì các hộp đó được tạo ngay (nguồn `auto`, chưa lưu, Ctrl+Z xoá cả nhóm), phần còn lại duyệt từng hộp. Đo trên nuScenes: 10,9 hộp / frame, gần như không có hộp sai vật (0,01 / frame), nhưng 8% hộp lệch (IoU < 0,5) và 1,5% ngược hướng mà không ai xem, nên cần xem lại trước khi Save.
+**Thêm một lần các hộp chắc chắn:** nếu có hộp score ≥ 0,8, trước khi duyệt CVAT hỏi có thêm luôn các hộp đó không (ghi số hộp theo class). Nút mặc định (Enter) là **Review all one by one**; tích **Same answer for the other frames of this job** thì các frame sau của job dùng luôn câu trả lời đó, không hỏi lại (đến khi tải lại trang; hộp vẫn chưa lưu cho tới khi Save). Chọn **Add N boxes** thì các hộp đó được tạo ngay (nguồn `auto`, chưa lưu, Ctrl+Z xoá cả nhóm), phần còn lại duyệt từng hộp. Đo trên nuScenes: 10,9 hộp / frame, gần như không có hộp sai vật (0,01 / frame), nhưng 8% hộp lệch (IoU < 0,5) và 1,5% ngược hướng mà không ai xem, nên cần xem lại trước khi Save.
 
 **Hướng theo frame trước:** nếu frame liền trước trong job đã có cuboid, CVAT ước lượng chuyển động của xe thu giữa hai frame chỉ từ hộp detector của hai frame (không cần ego pose), dời các cuboid của frame trước sang frame này, và hộp car / truck / bus nào đè lên cuboid cùng class mà quay ngược hướng (lệch > 90°) thì được xoay 180° trước khi đề xuất. Thông báo ghi "heading from frame k: m boxes matched, n turned", hộp bị xoay ghi "heading turned to match the previous frame"; vẫn bấm Y được như thường. Không tạo hay sửa annotation nào. Không áp dụng cho người đi bộ (đo trên nuScenes: số hộp được sửa và số hộp bị làm sai gần bằng nhau) và cho class đặt heading axis / fixed. Không ước lượng được (frame đầu, frame trước không có cuboid, quá ít hộp khớp) thì Review chạy như cũ.
 
-4. Hết hộp: báo số hộp đã nhận / bỏ qua và về chế độ con trỏ. Bấm **A** hoặc **Shift+A** để dừng giữa chừng; đổi frame cũng dừng. Nhớ **Save**.
+4. Hết hộp: báo số hộp đã nhận / bỏ qua. Bấm **A** hoặc **Shift+A** để dừng giữa chừng; đổi frame cũng dừng. Nhớ **Save**.
 
-**Chạy trước (prefetch):** sau lần đầu dùng detector trên trình duyệt này (Review detections hoặc click với *Use 3D detector*), mỗi khi mở job hoặc đổi frame, detector chạy ngầm cho frame đang xem và frame kế tiếp (lần lượt từng frame). Kết quả chỉ giữ trong bộ nhớ của tab (30 frame gần nhất), không tạo annotation. Lợi ích: lần gọi đầu sau khi detector khởi động lại mất 20–30 s, các lần sau khoảng 2–4 s qua CVAT; khi tới frame đã chạy trước, hộp đầu tiên hiện gần như ngay (đo trên job nuScenes: 4,7 s ở frame chưa chạy trước, 0,8 s ở frame đã chạy trước). Muốn tắt: xoá khoá `cvat.n101c.detectorUsed` trong localStorage của trình duyệt.
+Dòng trạng thái ở đầu màn hình: `Review 3/24 · car 0.80 · 21.7 m · yaw -94.4°   —   Enter accept · Esc skip · Shift+Esc back · Y turn` (ghi chú như *heading: axis only* nằm trước dấu —).
+
+**Chạy trước (prefetch) và giữ kết quả:** sau lần đầu dùng detector trên trình duyệt này (Review hoặc click với *Use 3D detector*), mỗi khi mở job hoặc đổi frame, detector chạy ngầm lần lượt từng frame: frame đang xem, frame kế tiếp, rồi các frame còn lại của job (tới 200 frame quanh frame đang xem), mỗi lần một request để không tranh GPU. Kết quả chỉ là hộp detector (không tạo annotation), giữ trong bộ nhớ của tab và trong IndexedDB của trình duyệt (`cvat-n101c`, xoá sau 14 ngày), nên tải lại trang hay mở lại job không phải chạy lại detector. Một request lỗi thì dừng chạy ngầm tới lần đổi frame sau. Model chạy ~1,3 s / frame (trung vị, GTX 1050 Ti), 2–4 s tính cả đường qua CVAT; frame đã chạy trước thì hộp đầu tiên hiện gần như ngay. Muốn tắt: xoá khoá `cvat.n101c.detectorUsed` trong localStorage (và database `cvat-n101c` nếu muốn xoá kết quả đã giữ).
 
 Đo offline trên nuScenes mini_val (10 sweep, đúng loại dữ liệu của bộ study): với score ≥ 0,5 trong 30 m, trung bình 28,6 hộp / frame, 92% hộp đáng nhận, 96% vật thể (≥ 5 điểm) có hộp; hộp car có IoU ≥ 0,5 ở 99%, pedestrian yếu hơn (IoU trung vị 0,58, yaw ≤ 10° ở 55%). Chi tiết: `n1-01c/results/batch_minival_s10.md`. Với dữ liệu 1 sweep không có intensity, detector chỉ tìm được khoảng một nửa số vật (`batch_minival_s1_xyz.md`).
 
-### 4.6 Snap to detector (U): thay cuboid đang chọn bằng hộp detector
+### 4.6 Review tracks (Shift+T): keyframe cho track từ detector
+
+Cần 3D detector (mục 5). Track là track CVAT bình thường (keyframe + nội suy); detector chỉ đề xuất vị trí và hướng cho keyframe, kích thước giữ theo track.
+
+1. Bấm **Shift+T** (hoặc nút **Review: Track**). Với mỗi track cuboid của frame chưa có keyframe ở đây (đang hiện, không khoá): CVAT dời hộp của track ở frame trước theo chuyển động của xe thu (ước lượng từ hộp detector của hai frame) và theo vận tốc của vật (từ hai frame trước), rồi ghép với hộp detector gần nhất (tâm cách ≤ 2 m hoặc IoU ≥ 0,1; score ≥ 0,4 với car / truck, ≥ 0,5 với class khác; ghép một-một, cùng class trước).
+2. Track được chọn và hộp đề xuất hiện ra: `Track 1/16 · car #12 · box 0.4 m from the prediction · 4.62 x 1.93 x 1.69 m   —   Enter keyframe · Esc skip · Y turn`. **Enter** ghi keyframe mới ở frame này, **Esc** bỏ qua track đó, **Y** xoay 180°.
+3. Sau các track, các hộp detector chưa dùng được duyệt như Review: Shape, nhưng hộp nhận là **track** (kể cả *Add N boxes*).
+4. Track không có hộp detector (vật ra khỏi tầm nhìn, bị che) không được đề xuất gì; tự đặt *outside* nếu cần.
+
+Đo trên nuScenes mini_val (`tracks_minival_s10*.md`, frame cách 0,5 s / 2 s): track được hộp của đúng vật 91,5% / 82,3%, hộp của vật khác 3,2% / 5,2% (car 98% / 96%, pedestrian 80% / 57%); để track CVAT giữ nguyên hộp (không có bước này) chỉ đúng 27,0% / 2,5% vì toạ độ point cloud đi theo xe thu. Giữ kích thước của track: IoU 0,78 so với 0,75 khi lấy kích thước detector.
+
+### 4.7 Snap to detector (U): thay cuboid đang chọn bằng hộp detector
 
 Cần 3D detector (mục 5). Ở chế độ con trỏ, chọn một cuboid rồi bấm **U**. Detector chạy trên frame (hoặc dùng kết quả đã chạy trước); hộp detector có score ≥ 0,3 chồng lên cuboid (IoU ≥ 0,1 hoặc chứa tâm cuboid), cùng class được ưu tiên, hiện ra bằng nét đứt. Cuboid **chưa bị đổi** cho tới khi bấm **Enter** (thay, hoàn tác bằng Ctrl+Z); **Esc** giữ nguyên; **Y / Shift+Y** xoay. Bỏ chọn, đổi frame, sửa cuboid hoặc bắt đầu vẽ cũng huỷ đề xuất. Không có hộp detector trên vật thì báo và giữ nguyên cuboid.
 
@@ -190,9 +205,9 @@ Cần GPU NVIDIA và `nuctl` 1.16.3. Trên Windows chạy `nuctl` trong WSL.
 5. Kiểm tra: trang **Models** của CVAT có *N1-01C CenterPoint 3D (nuScenes)*. Trong popover bật **Use 3D detector**.
 
 Ghi chú:
-- Function dùng cổng cố định 62100. Lần gọi đầu mất 10–25 s để nạp model, sau đó ~2–3 s/frame (GTX 1050 Ti).
+- Function dùng cổng cố định 62100. Khi khởi động, function nạp model và chạy thử một lần (warm-up, ~15 s, log `CenterPoint warm-up in ... ms`) trước khi nhận request, nên request đầu của người gán không phải chờ; sau đó ~1,3 s / frame cho model (log ghi cả thời gian toàn request và thời gian đọc PCD), 2–4 s tính cả đường qua CVAT (GTX 1050 Ti).
 - Model chỉ train trên nuScenes (LiDAR 32 tia, 10 sweep + intensity). Trên dữ liệu / cảm biến khác **chưa được đánh giá**.
-- Sau khi Docker Desktop khởi động lại, nếu `traefik` hoặc `nuclio` dừng với mã 127: `docker start traefik nuclio`.
+- Sau khi khởi động lại máy hoặc Docker Desktop: `powershell -ExecutionPolicy Bypass -File n1-01c\start.ps1` bật lại traefik, CVAT, nuclio và detector (chỉ `docker start` các container đã có, không tạo lại hay đổi phiên bản), rồi chờ tới khi CVAT trả lời và detector đã warm-up, in `READY`. `-All` bật cả các function nuclio khác (SAM, YOLO).
 - Gỡ function: `nuctl delete function n101c-centerpoint --platform local`.
 
 ---

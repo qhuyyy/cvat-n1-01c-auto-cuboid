@@ -1326,6 +1326,10 @@ export class Canvas3dViewImpl implements Canvas3dView, Listener {
 
     // N1-01C F-3: preview of the detector box as a replacement of the cuboid clientID (heading convention and
     // label of config); false: not possible now (busy, locked, hidden)
+    public isReviewActive(): boolean {
+        return !!this.autoCuboidBatch && this.isAutoCuboidMode();
+    }
+
     public proposeReplacement(clientID: number, detection: AutoCuboidDetection, config: AutoCuboidDrawData): boolean {
         this.clearReplaceProposal(null);
         const result = applyHeadingConvention(

@@ -15,6 +15,60 @@ Gặp lỗi ở bước nào thì dừng ở bước đó và báo trưởng nh�
 
 ---
 
+## T. Test lại tool bản v2.2 (tag `n101c-v2.2`)
+
+Phần này là **test tool**, tách khỏi phiên đo (A–D vẫn dùng tag ghi ở A2 cho tới khi trưởng nhóm báo khác). Bản v2.2 thêm: Review: Track (Shift+T), detector chạy trước cả job và giữ kết quả khi tải lại trang, detector warm-up lúc khởi động, hộp thoại "Add N boxes" nhớ câu trả lời trong job, thông báo ngắn hơn, script `n1-01c/start.ps1`.
+
+**T1. Lấy code.** Đã cài theo mục A:
+
+```powershell
+git fetch origin --tags
+git checkout n101c-v2.2
+```
+
+`git describe --tags` phải in `n101c-v2.2`. Chưa cài: làm mục A, nhưng ở A2 checkout `n101c-v2.2`. Kiểm tra thuật toán: `node n1-01c/tests/test_auto_cuboid.mjs` phải ra `ALL PASS`, rồi `git checkout n1-01c/results`.
+
+**T2. Build lại UI** (backend không đổi, không cần build lại `cvat_server`):
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.dev.yml build cvat_ui
+```
+
+```powershell
+docker compose -f docker-compose.yml -f components/serverless/docker-compose.serverless.yml up -d --no-deps cvat_ui
+```
+
+Tải lại http://localhost:8080 bằng Ctrl+F5. Trong popover **Draw cuboid** phải có 2 nút **Review: Shape** và **Review: Track**; không thấy là UI cũ, build lại.
+
+**T3. Deploy lại detector** (`main.py` đổi): chép đè `n1-01c/detector/nuclio/main.py` và `function-gpu.yaml` vào thư mục deploy (`C:\n101c-deploy`), chạy lại lệnh `nuctl deploy` ở A4 bước 6. Không cần build lại image nền. Kiểm tra: `docker logs nuclio-nuclio-n101c-centerpoint 2>&1 | Select-String "warm-up"` phải có dòng `CenterPoint warm-up in ... ms` (chờ khoảng 1 phút sau deploy).
+
+**T4. Mỗi lần bật máy / Docker:** `powershell -ExecutionPolicy Bypass -File n1-01c\start.ps1`, chờ dòng `READY`.
+
+**T5. Task để test.** Review: Track cần job nhiều frame, nên tạo thêm một task (không dùng task đo):
+
+```powershell
+python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out ../nuscenes_task_s10_6cam --per-scene 10 --sweeps 10 --intensity --cameras all --zip-name n101c_nuscenes_mini_s10_6cam_task.zip
+```
+
+Tạo task với các label `car`, `truck`, `bus`, `pedestrian`, `barrier`, `traffic_cone`, `bicycle`, `motorcycle` (kiểu Cuboid), **Segment size = 10**, **Chunk size = 1** (Advanced configuration; chunk mặc định làm mở job mất ~15 s).
+
+**T6. Danh sách kiểm tra** (trên task của T5; ghi Đạt / Không đạt, kèm ảnh khi không đạt):
+
+| # | Thao tác | Kết quả đúng |
+|---|---|---|
+| 1 | Mở một job, chờ 30 s, bấm **Shift+A** | Hộp thoại "Add N boxes" hiện gần như ngay (không chờ detector) |
+| 2 | Chọn **Review all one by one**; Enter, Esc, Shift+Esc, Y vài lần | Dòng trạng thái dạng `Review 3/24 · car 0.80 · 21.7 m · yaw ... — Enter accept · Esc skip · Shift+Esc back · Y turn`; hộp nhận là **CUBOID SHAPE** |
+| 3 | Đang review, bấm **F** (frame sau), bấm **Shift+A** **một lần** | Review của frame mới bắt đầu ngay |
+| 4 | Ở hộp thoại, tích **Same answer for the other frames of this job**, chọn **Add N boxes**; sang frame sau, Shift+A | Frame sau không hỏi lại, hộp ≥ 0,8 được thêm luôn |
+| 5 | Frame 0: **Shift+T**, nhận vài hộp. Sang frame 1: **Shift+T** | Hộp ở frame 0 là **CUBOID TRACK**; frame 1 hiện `Track 1/N · ...  — Enter keyframe · Esc skip · Y turn`; Enter thêm keyframe (ngôi sao) |
+| 6 | Chọn một cuboid, bấm **U** | Hộp detector nét đứt; Enter thay, Esc giữ |
+| 7 | Tải lại trang (không Save), mở lại job, Shift+A | Không phải chờ detector |
+| 8 | Bấm **Save** rồi tải lại | Các hộp đã nhận còn nguyên |
+
+Gửi trưởng nhóm bảng kết quả và thời gian ước lượng cho một frame (tự bấm giờ), cùng mọi chỗ thấy khó dùng.
+
+---
+
 ## A. Cài đặt
 
 ### A1. Yêu cầu máy
@@ -150,7 +204,7 @@ Tổng khoảng 26 GB, chưa tính build cache. Nên còn trống ít nhất 40 
 Làm trên **job tập** (job số 0 trong `--plan`). Không đụng vào 3 job đo.
 
 1. Mở job tập. Rê chuột vào biểu tượng hình khối ở thanh trái (**Draw a cuboid**), chọn label `car`.
-2. Bật **Use 3D detector**, bấm **Auto (click)**, click vào một xe: phải ra hộp. Lần gọi đầu mất 10–25 s.
+2. Bật **Use 3D detector**, bấm **Auto (click)**, click vào một xe: phải ra hộp. Lần gọi đầu mất 10–25 s (từ v2.2: detector warm-up lúc khởi động, lần gọi đầu chỉ vài giây).
 3. Làm đủ các thao tác sau:
    - click Auto vào một xe;
    - bấm **Y** (xoay 180°);
@@ -223,7 +277,7 @@ Gửi file zip và video OBS lên thư mục Drive của nhóm (chỉ 5 người
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Mở localhost:8080 ra `404 page not found` sau khi khởi động lại Docker | `docker start traefik nuclio cvat_vector`, chờ 30 giây rồi tải lại trang |
+| Mở localhost:8080 ra `404 page not found` sau khi khởi động lại Docker | `powershell -ExecutionPolicy Bypass -File n1-01c\start.ps1`, chờ dòng `READY` rồi tải lại trang |
 | `--check` báo 0 event | `cvat_vector` đang dừng: `docker start cvat_vector`, làm lại thao tác, Save, chờ 2 phút |
 | Bật detector nhưng báo lỗi, hộp vẫn ra theo hình học | `docker ps` xem `nuclio-nuclio-n101c-centerpoint` có Up không; nếu không, `docker start nuclio nuclio-nuclio-n101c-centerpoint` |
 | Lần gọi detector đầu tiên rất lâu | Bình thường (nạp model), các lần sau khoảng 1–3 s |

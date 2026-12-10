@@ -226,10 +226,15 @@ export default function ControlsSideBarComponent(props: Props): JSX.Element {
     const handleReviewDetections = (event: KeyboardEvent | undefined, mode: 'shape' | 'track' = 'shape'): void => {
         preventDefault(event);
         if (activeControl === ActiveControl.DRAW_CUBOID) {
+            // N1-01C B2: during a review the key stops it; after the review ended (all boxes seen, or another frame)
+            // the leftover draw mode is left and the review of this frame starts with the same key press
+            const reviewing = canvasInstance.isReviewActive();
             canvasInstance.cancel();
+            if (reviewing) return;
+        } else if (activeControl !== ActiveControl.CURSOR) {
             return;
         }
-        if (activeControl !== ActiveControl.CURSOR || reviewPending.current) return;
+        if (reviewPending.current) return;
         const label = applicableLabels.find((item) => item.id === activeLabelID) ?? applicableLabels[0];
         if (!label || typeof label.id !== 'number') return;
         const labelID = label.id;

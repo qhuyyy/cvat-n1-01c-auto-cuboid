@@ -73,6 +73,18 @@ def init_context(context):
     context.user_data.model = model
     context.user_data.device = device
     context.user_data.classes = model.dataset_meta["classes"]
+    # N1-01C A1: one run on a synthetic cloud before the first request: CUDA / cuDNN set up here and not on the
+    # first frame the annotator asks for (that request took up to 21.5 s, the next ones ~1.3 s)
+    t0 = time.time()
+    try:
+        from mmdet3d.apis import inference_detector
+        rng = np.random.default_rng(0)
+        warm = np.concatenate([rng.uniform([-40, -40, -2], [40, 40, 2], (30000, 3)),
+                               rng.uniform(0, 100, (30000, 1)), np.zeros((30000, 1))], axis=1).astype(np.float32)
+        inference_detector(model, warm)
+        context.logger.info(f"CenterPoint warm-up in {1000 * (time.time() - t0):.0f} ms")
+    except Exception as error:  # the function still serves requests, only the first one is slower
+        context.logger.warn(f"CenterPoint warm-up failed: {error}")
     context.logger.info(f"CenterPoint ready on {device}")
 
 
@@ -81,6 +93,8 @@ def handler(context, event):
 
     body = event.body if isinstance(event.body, dict) else json.loads(event.body)
     threshold = float(body.get("threshold") or 0.3)
+    # N1-01C A6: time of the whole request (decode + parse + model + output), not only the model
+    t_start = time.time()
     points = parse_pcd(base64.b64decode(body["image"]))
     t0 = time.time()
     result, _ = inference_detector(context.user_data.model, points)
@@ -98,5 +112,8 @@ def handler(context, event):
                        float(tensor[i, 3]), float(tensor[i, 4]), float(tensor[i, 5]), float(scores[i]),
                        0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         })
-    context.logger.info(f"{points.shape[0]} points -> {len(out)} boxes in {1000 * (time.time() - t0):.0f} ms")
-    return context.Response(body=json.dumps(out), headers={}, content_type="application/json", status_code=200)
+    response = json.dumps(out)
+    t_end = time.time()
+    context.logger.info(f"{points.shape[0]} points -> {len(out)} boxes in {1000 * (t_end - t0):.0f} ms "
+                        f"(request {1000 * (t_end - t_start):.0f} ms, parse {1000 * (t0 - t_start):.0f} ms)")
+    return context.Response(body=response, headers={}, content_type="application/json", status_code=200)

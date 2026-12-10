@@ -40,6 +40,8 @@ interface Canvas3d {
     fit(): void;
     focus(clientID: number): void;
     proposeReplacement(clientID: number, detection: AutoCuboidDetection, config: AutoCuboidDrawData): boolean;
+    // N1-01C: a review of detector boxes is running (a box is proposed on the shown frame)
+    isReviewActive(): boolean;
     group(groupData: GroupData): void;
     merge(mergeData: MergeData): void;
     split(splitData: SplitData): void;
@@ -120,6 +122,10 @@ class Canvas3dImpl implements Canvas3d {
     // N1-01C F-3: the detector box shown as a replacement of the cuboid (preview; Enter replaces, Esc keeps)
     public proposeReplacement(clientID: number, detection: AutoCuboidDetection, config: AutoCuboidDrawData): boolean {
         return this.view.proposeReplacement(clientID, detection, config);
+    }
+
+    public isReviewActive(): boolean {
+        return this.view.isReviewActive();
     }
 
     public fit(): void {
