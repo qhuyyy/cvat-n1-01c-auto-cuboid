@@ -1,6 +1,6 @@
 # N1-01C: Auto cuboid 3D cho CVAT (click vào vật thể → cuboid)
 
-Bản fork của CVAT 2.82.1-alpha, thêm cho **3D workspace**:
+Bản fork của CVAT 2.83.0, phiên bản tool hiện tại **`n101c-v2.2`** (nhánh `feature/n1-01c-auto-cuboid-283`). Thêm cho **3D workspace**:
 
 - **Auto cuboid (click object):** click vào đám điểm của một vật thể, CVAT đề xuất cuboid theo kích thước chuẩn của class, căn theo hướng (yaw) và vị trí của đám điểm, kèm mức tin cậy high / medium / low. Người dùng chấp nhận (Enter / double-click) hoặc huỷ (Esc). **Không có gì được lưu trước khi bấm Save.**
 - **3D detector (tuỳ chọn):** dùng model CenterPoint (train trên nuScenes) chạy như một nuclio function; click chọn hộp detector, label tự đổi theo class detector nếu job có label đó.
@@ -32,21 +32,28 @@ Backend CVAT **không bị sửa**; toàn bộ thay đổi nằm ở UI (`cvat-u
 
 ## 2. Clone, build và chạy CVAT
 
+### 2.1 Cài mới
+
 ```powershell
 git clone https://github.com/qhuyyy/cvat-n1-01c-auto-cuboid.git
 cd cvat-n1-01c-auto-cuboid
+git checkout n101c-v2.2
 ```
 
-Build image server và UI từ mã nguồn (gắn tag `cvat/server:dev`, `cvat/ui:dev`):
+`git describe --tags` phải in `n101c-v2.2`.
+
+Build image server và UI từ mã nguồn (5–15 phút, UI build bằng webpack khá nặng):
 
 ```powershell
 docker compose -f docker-compose.yml -f docker-compose.dev.yml build cvat_server cvat_ui
 ```
 
-Chạy CVAT:
+Image build ra mang đúng tên trong `docker-compose.yml`: `cvat/server:v2.83.0` và `cvat/ui:v2.83.0`, thay image gốc cùng tên trên máy. Vì vậy **không chạy `docker compose pull`** (sẽ kéo image gốc về, mất tính năng N1-01C).
+
+Chạy CVAT kèm nuclio (cần cho detector, mục 5):
 
 ```powershell
-docker compose up -d
+docker compose -f docker-compose.yml -f components/serverless/docker-compose.serverless.yml up -d
 ```
 
 Tạo tài khoản admin (lần đầu):
@@ -55,18 +62,37 @@ Tạo tài khoản admin (lần đầu):
 docker exec -it cvat_server bash -ic "python3 ~/manage.py createsuperuser"
 ```
 
-Mở http://localhost:8080 và đăng nhập.
+Mở http://localhost:8080 và đăng nhập. Kiểm tra đúng UI: mở một job 3D, rê chuột vào **Draw a cuboid** ở thanh trái, popover phải có **Auto (click)**, **Review: Shape** và **Review: Track**.
 
-Nếu máy đã có CVAT chạy sẵn với project `cvat`, chỉ cần build và thay image UI, dữ liệu giữ nguyên:
+### 2.2 Cập nhật từ bản cũ (v2.0, v2.1, study-v1.x)
 
 ```powershell
-docker build -f Dockerfile.ui -t cvat/ui:dev .
-```
-```powershell
-docker compose up -d --no-deps cvat_ui
+git fetch origin --tags
+git checkout n101c-v2.2
 ```
 
-Nên gắn tag dự phòng cho image UI cũ trước khi build (ví dụ `docker tag cvat/ui:dev cvat/ui:dev-backup`) để rollback.
+1. **UI** (đổi ở mọi bản), dữ liệu CVAT giữ nguyên:
+
+   ```powershell
+   docker compose -f docker-compose.yml -f docker-compose.dev.yml build cvat_ui
+   ```
+   ```powershell
+   docker compose -f docker-compose.yml -f components/serverless/docker-compose.serverless.yml up -d --no-deps cvat_ui
+   ```
+
+   Rồi Ctrl+F5 trên trình duyệt. Máy còn chạy CVAT 2.82 (bản v2.0 / study-v1.x) thì build cả `cvat_server cvat_ui` và chạy `up -d` không có `--no-deps`; database tự migrate khi server khởi động.
+2. **Detector** (từ v2.2 `main.py` đổi: warm-up lúc khởi động, log thời gian): chép đè `n1-01c/detector/nuclio/main.py` và `function-gpu.yaml` vào thư mục deploy, chạy lại `nuctl deploy` (mục 5 bước 4). Không cần build lại image nền `n101c/detector:0.1`.
+3. Kiểm tra như cuối mục 2.1, và `docker logs nuclio-nuclio-n101c-centerpoint 2>&1 | Select-String "warm-up"` có dòng `CenterPoint warm-up in ... ms`.
+
+Muốn rollback UI: trước khi build, gắn tag dự phòng (`docker tag cvat/ui:v2.83.0 cvat/ui:n101c-backup`); rollback bằng `docker tag cvat/ui:n101c-backup cvat/ui:v2.83.0` rồi chạy lại lệnh `up -d --no-deps cvat_ui`.
+
+### 2.3 Mỗi lần bật máy / Docker Desktop
+
+```powershell
+powershell -ExecutionPolicy Bypass -File n1-01c\start.ps1
+```
+
+Script chỉ `docker start` các container đã có (traefik, CVAT, nuclio, detector), không tạo lại hay đổi phiên bản; chờ CVAT trả lời và detector warm-up xong rồi in `READY`. `-All` bật cả các function nuclio khác (SAM, YOLO).
 
 ---
 
@@ -179,11 +205,7 @@ Dùng khi nào: cuboid vẽ tay hoặc vẽ bằng click không có detector. Đ
 
 Cần GPU NVIDIA và `nuctl` 1.16.3. Trên Windows chạy `nuctl` trong WSL.
 
-1. Chạy CVAT kèm nuclio:
-
-   ```powershell
-   docker compose -f docker-compose.yml -f components/serverless/docker-compose.serverless.yml up -d
-   ```
+1. CVAT phải chạy kèm nuclio (lệnh `up -d` ở mục 2.1 đã gồm file `docker-compose.serverless.yml`).
 
 2. Build image nền của detector (torch 2.1, mmcv 2.1, mmdet3d 1.4):
 
@@ -342,6 +364,7 @@ Sau đó build lại image UI (mục 2).
 | `tools/` | Chuyển đổi nuScenes, tạo task, mô phỏng LiDAR, đánh giá offline |
 | `detector/` | Dockerfile và nuclio function của CenterPoint |
 | `test-data/synthetic/` | Task synthetic và GT |
+| `start.ps1` | Bật lại CVAT + detector sau khi khởi động máy, chờ tới `READY` (mục 2.3) |
 | `results/`, `logs/` | Kết quả đo và log build / đánh giá |
 
-Mã nguồn tính năng: `cvat-canvas3d/src/typescript/autoCuboid.ts`, `pointColors.ts`, `canvas3dView.ts`; `cvat-ui/src/utils/auto-cuboid-*.ts`, `point-color-settings.ts`, `ground-lock-settings.ts`; `cvat-ui/src/components/annotation-page/standard-workspace/controls-side-bar/auto-cuboid-settings.tsx`.
+Mã nguồn tính năng: `cvat-canvas3d/src/typescript/autoCuboid.ts`, `pointColors.ts`, `canvas3dView.ts`; `cvat-ui/src/utils/auto-cuboid-*.ts`, `point-color-settings.ts`; `cvat-ui/src/components/annotation-page/standard-workspace/controls-side-bar/auto-cuboid-settings.tsx`.
