@@ -232,6 +232,12 @@ Chọn ngưỡng score cho Review và đo "thêm một lần các hộp ≥ T" (
 node n1-01c/tools/eval_policy.mjs --frames ../data/nuscenes_eval/frames.json --detections ../data/detector_out/det_minival_s10.json --tag minival_s10
 ```
 
+Cải thiện detector (F-7, nghiên cứu): `detect_nuscenes.py --tta` chạy model trên 4 bản lật của point cloud (giữ nguyên, lật y, lật x, cả hai; checkpoint được train với các phép lật này), đưa hộp về khung gốc và gộp theo class (score = trung bình 4 lần chạy, hướng đầu / đuôi theo bỏ phiếu). Đo trên mini_val với ngưỡng đang dùng: hộp sai 231 → 186 (−0,56 / frame), hộp trùng pedestrian 69 → 38, yaw pedestrian ≤ 10° 55% → 60%, nhưng vật tìm được 96,9% → 96,3% và thời gian 1,3 → 5,4 s / frame (GTX 1050 Ti). Chưa đưa vào function CVAT. Kết quả: `batch_minival_s10_tta.md`, `policy_minival_s10_tta.md`.
+
+```
+docker run --rm --gpus all -v D:/Datasets/nuscenes-mini:/data/nuscenes:ro -v <data>/models:/models:ro -v <repo>/n1-01c/detector:/opt/n101c:ro -v <data>/detector_out:/out n101c/detector:0.1 bash -c "cd /opt/n101c && python detect_nuscenes.py --root /data/nuscenes --ckpt /models/centerpoint_voxel01_nus.pth --sweeps 10 --intensity raw --tta --out /out/det_minival_s10_tta.json"
+```
+
 Mang hộp / hướng sang frame kế tiếp (`propagation_*.md`; cần metadata nuScenes để biết instance và ego pose thật khi đo). Chuyển động của cảm biến được ước lượng chỉ từ hộp detector của hai frame (`estimateFrameMotion`, cách CVAT làm vì không có ego pose). Task nuScenes của study lấy frame cách nhau 4–5 key frame (2–2,5 s), nên đo cả `--step 1 / 4 / 5`:
 
 | Khoảng cách frame | Cặp ước lượng được | Sai số dịch chuyển (trung vị / lớn nhất) | Sai số góc lớn nhất | Hộp xe ngược hướng: Review → hướng theo frame trước |

@@ -1,0 +1,424 @@
+{
+  "tag": "minival_s10_tta",
+  "frames": 81,
+  "maxRange": 30,
+  "shipped": {
+    "minScore": 0.5,
+    "minScoreByClass": {
+      "car": 0.4,
+      "truck": 0.4
+    },
+    "maxRange": 30,
+    "sensorOrigin": [
+      0,
+      0
+    ],
+    "margin": 0.5,
+    "minDistance": 1
+  },
+  "results": [
+    {
+      "name": "score ≥ 0.5 (all classes)",
+      "options": {
+        "minScore": 0.5,
+        "minScoreByClass": {}
+      },
+      "merge": null,
+      "groups": {
+        "all": {
+          "prop": 2284,
+          "tp": 2138,
+          "fp": 108,
+          "dup": 38,
+          "gt5": 1920,
+          "found5": 1831
+        },
+        "car": {
+          "prop": 1308,
+          "tp": 1252,
+          "fp": 56,
+          "dup": 0,
+          "gt5": 1168,
+          "found5": 1131
+        },
+        "truck": {
+          "prop": 49,
+          "tp": 48,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 61,
+          "found5": 48
+        },
+        "bus": {
+          "prop": 26,
+          "tp": 25,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 25,
+          "found5": 25
+        },
+        "pedestrian": {
+          "prop": 901,
+          "tp": 813,
+          "fp": 50,
+          "dup": 38,
+          "gt5": 666,
+          "found5": 627
+        }
+      }
+    },
+    {
+      "name": "shipped: car, truck ≥ 0.4, others ≥ 0.5",
+      "options": {},
+      "merge": null,
+      "groups": {
+        "all": {
+          "prop": 2355,
+          "tp": 2169,
+          "fp": 148,
+          "dup": 38,
+          "gt5": 1920,
+          "found5": 1848
+        },
+        "car": {
+          "prop": 1372,
+          "tp": 1279,
+          "fp": 93,
+          "dup": 0,
+          "gt5": 1168,
+          "found5": 1144
+        },
+        "truck": {
+          "prop": 56,
+          "tp": 52,
+          "fp": 4,
+          "dup": 0,
+          "gt5": 61,
+          "found5": 52
+        },
+        "bus": {
+          "prop": 26,
+          "tp": 25,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 25,
+          "found5": 25
+        },
+        "pedestrian": {
+          "prop": 901,
+          "tp": 813,
+          "fp": 50,
+          "dup": 38,
+          "gt5": 666,
+          "found5": 627
+        }
+      }
+    },
+    {
+      "name": "car, truck, pedestrian ≥ 0.4, bus ≥ 0.5",
+      "options": {
+        "minScore": 0.4,
+        "minScoreByClass": {
+          "bus": 0.5
+        }
+      },
+      "merge": null,
+      "groups": {
+        "all": {
+          "prop": 2485,
+          "tp": 2207,
+          "fp": 183,
+          "dup": 95,
+          "gt5": 1920,
+          "found5": 1867
+        },
+        "car": {
+          "prop": 1372,
+          "tp": 1279,
+          "fp": 93,
+          "dup": 0,
+          "gt5": 1168,
+          "found5": 1144
+        },
+        "truck": {
+          "prop": 56,
+          "tp": 52,
+          "fp": 4,
+          "dup": 0,
+          "gt5": 61,
+          "found5": 52
+        },
+        "bus": {
+          "prop": 26,
+          "tp": 25,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 25,
+          "found5": 25
+        },
+        "pedestrian": {
+          "prop": 1031,
+          "tp": 851,
+          "fp": 85,
+          "dup": 95,
+          "gt5": 666,
+          "found5": 646
+        }
+      }
+    },
+    {
+      "name": "pedestrian ≥ 0.6, others ≥ 0.5",
+      "options": {
+        "minScore": 0.5,
+        "minScoreByClass": {
+          "pedestrian": 0.6
+        }
+      },
+      "merge": null,
+      "groups": {
+        "all": {
+          "prop": 2175,
+          "tp": 2078,
+          "fp": 82,
+          "dup": 15,
+          "gt5": 1920,
+          "found5": 1807
+        },
+        "car": {
+          "prop": 1308,
+          "tp": 1252,
+          "fp": 56,
+          "dup": 0,
+          "gt5": 1168,
+          "found5": 1131
+        },
+        "truck": {
+          "prop": 49,
+          "tp": 48,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 61,
+          "found5": 48
+        },
+        "bus": {
+          "prop": 26,
+          "tp": 25,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 25,
+          "found5": 25
+        },
+        "pedestrian": {
+          "prop": 792,
+          "tp": 753,
+          "fp": 24,
+          "dup": 15,
+          "gt5": 666,
+          "found5": 603
+        }
+      }
+    },
+    {
+      "name": "score ≥ 0.5 + merge pedestrians < 0.5 m",
+      "options": {
+        "minScore": 0.5,
+        "minScoreByClass": {}
+      },
+      "merge": {
+        "pedestrian": 0.5
+      },
+      "groups": {
+        "all": {
+          "prop": 2270,
+          "tp": 2130,
+          "fp": 107,
+          "dup": 33,
+          "gt5": 1920,
+          "found5": 1824
+        },
+        "car": {
+          "prop": 1308,
+          "tp": 1252,
+          "fp": 56,
+          "dup": 0,
+          "gt5": 1168,
+          "found5": 1131
+        },
+        "truck": {
+          "prop": 49,
+          "tp": 48,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 61,
+          "found5": 48
+        },
+        "bus": {
+          "prop": 26,
+          "tp": 25,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 25,
+          "found5": 25
+        },
+        "pedestrian": {
+          "prop": 887,
+          "tp": 805,
+          "fp": 49,
+          "dup": 33,
+          "gt5": 666,
+          "found5": 620
+        }
+      }
+    },
+    {
+      "name": "score ≥ 0.5 + merge pedestrians < 0.7 m",
+      "options": {
+        "minScore": 0.5,
+        "minScoreByClass": {}
+      },
+      "merge": {
+        "pedestrian": 0.7
+      },
+      "groups": {
+        "all": {
+          "prop": 2220,
+          "tp": 2090,
+          "fp": 107,
+          "dup": 23,
+          "gt5": 1920,
+          "found5": 1802
+        },
+        "car": {
+          "prop": 1308,
+          "tp": 1252,
+          "fp": 56,
+          "dup": 0,
+          "gt5": 1168,
+          "found5": 1131
+        },
+        "truck": {
+          "prop": 49,
+          "tp": 48,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 61,
+          "found5": 48
+        },
+        "bus": {
+          "prop": 26,
+          "tp": 25,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 25,
+          "found5": 25
+        },
+        "pedestrian": {
+          "prop": 837,
+          "tp": 765,
+          "fp": 49,
+          "dup": 23,
+          "gt5": 666,
+          "found5": 598
+        }
+      }
+    },
+    {
+      "name": "score ≥ 0.5 + merge pedestrians < 1.0 m",
+      "options": {
+        "minScore": 0.5,
+        "minScoreByClass": {}
+      },
+      "merge": {
+        "pedestrian": 1
+      },
+      "groups": {
+        "all": {
+          "prop": 2139,
+          "tp": 2023,
+          "fp": 104,
+          "dup": 12,
+          "gt5": 1920,
+          "found5": 1750
+        },
+        "car": {
+          "prop": 1308,
+          "tp": 1252,
+          "fp": 56,
+          "dup": 0,
+          "gt5": 1168,
+          "found5": 1131
+        },
+        "truck": {
+          "prop": 49,
+          "tp": 48,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 61,
+          "found5": 48
+        },
+        "bus": {
+          "prop": 26,
+          "tp": 25,
+          "fp": 1,
+          "dup": 0,
+          "gt5": 25,
+          "found5": 25
+        },
+        "pedestrian": {
+          "prop": 756,
+          "tp": 698,
+          "fp": 46,
+          "dup": 12,
+          "gt5": 666,
+          "found5": 546
+        }
+      }
+    }
+  ],
+  "acceptAll": [
+    {
+      "threshold": 0.6,
+      "accepted": 2040,
+      "wrong": 53,
+      "dup": 15,
+      "poor": 235,
+      "flipped": 41,
+      "oriented": 1219,
+      "gt5": 1920,
+      "found5": 1751
+    },
+    {
+      "threshold": 0.7,
+      "accepted": 1642,
+      "wrong": 9,
+      "dup": 3,
+      "poor": 158,
+      "flipped": 21,
+      "oriented": 1000,
+      "gt5": 1920,
+      "found5": 1514
+    },
+    {
+      "threshold": 0.8,
+      "accepted": 829,
+      "wrong": 2,
+      "dup": 0,
+      "poor": 64,
+      "flipped": 6,
+      "oriented": 501,
+      "gt5": 1920,
+      "found5": 808
+    },
+    {
+      "threshold": 0.9,
+      "accepted": 41,
+      "wrong": 0,
+      "dup": 0,
+      "poor": 1,
+      "flipped": 0,
+      "oriented": 34,
+      "gt5": 1920,
+      "found5": 41
+    }
+  ]
+}
