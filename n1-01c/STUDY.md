@@ -28,7 +28,7 @@ git checkout n101c-v2.2
 
 `git describe --tags` phải in `n101c-v2.2`. Chưa cài: làm mục A, nhưng ở A2 checkout `n101c-v2.2`. Kiểm tra thuật toán: `node n1-01c/tests/test_auto_cuboid.mjs` phải ra `ALL PASS`, rồi `git checkout n1-01c/results`.
 
-**T2. Build lại UI** (backend không đổi, không cần build lại `cvat_server`):
+**T2. Build lại UI** (máy đã chạy CVAT 2.83 thì không cần build lại `cvat_server`; còn ở CVAT 2.82 thì build cả `cvat_server cvat_ui` như A3, database tự migrate khi khởi động):
 
 ```powershell
 docker compose -f docker-compose.yml -f docker-compose.dev.yml build cvat_ui
