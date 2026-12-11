@@ -346,6 +346,8 @@ UI ghi các thao tác sau vào log sự kiện của CVAT (ClickHouse). Chỉ gh
 | U: Enter (thay) | `debug:info` / `auto_cuboid_proposal` / `accept`, `source: replace` (và `resize:object` như sửa tay) | `obj_id`, `score`, `quarterTurns`, `duration` |
 | U: Esc hoặc huỷ | `debug:info` / `auto_cuboid_proposal` / `cancel`, `source: replace` | `reason` (escape, deselected, frame_changed, object_changed, draw_started) |
 | Sửa cuboid trong các view 3D | `drag:object` (chỉ di chuyển) hoặc `resize:object` / `cuboid3d` | `obj_id` = clientID, `kinds` (move / rotate / resize), `from`, `to` |
+| Auto (click) Track: Enter thành keyframe của track | `debug:info` / `auto_cuboid_proposal` / `track_keyframe` | `obj_id`, `reason` (selected / overlap), `from`, `to`, `duration` |
+| Thời gian làm việc (CVAT, bỏ lúc không thao tác) | `send:working_time` | `working_time` (ms) |
 
 `from` của lần sửa đầu tiên trùng với `points` của `draw:object`, nên nối được các lần sửa với hộp vừa đặt.
 
@@ -369,8 +371,30 @@ Kết quả nằm trong `n1-01c-study-export/<member>_<ngày>.zip` (trên Linux 
 - `events.csv`: đã bỏ tên, email và địa chỉ người dùng;
 - `shapes.psv`;
 - `jobs.json`: nối job với scene, bộ frame và phương thức;
-- `manifest.json`: commit, ID image UI, phiên bản CVAT, cấu hình máy, thời gian chờ detector, số event theo từng job;
+- `manifest.json`: commit, ID image UI, phiên bản CVAT, cấu hình máy, có card NVIDIA hay không, thời gian chờ detector, số event theo từng job;
 - `sheet.csv`.
+
+**Phân công (từ v2.3):** TV2, TV3 có card NVIDIA làm 3 job (`manual`, `geometric`, `detector`; detector chỉ trên S1 / S3 là scene mini_val). TV4, TV5 không có card làm 2 job (`manual`, `geometric` trên S1 / S3), job S2 không dùng. Ai cũng làm cả `manual` và `geometric` để so trong cùng một người. Bảng đầy đủ trong `STUDY_METHODS` của `study_export.mjs`.
+
+**Tổng hợp (trưởng nhóm):** chép các gói `TVx_<ngày>.zip` và bảng test tool `TVx_tool_test.csv` (mẫu `n1-01c/study/tool_test_template.csv`) vào một thư mục, rồi:
+
+```powershell
+node n1-01c/tools/study_analyze.mjs --frames ../data/nuscenes_eval/frames.json --in n1-01c-study-export
+```
+
+Cần `frames.json` của `nuscenes_prepare.py` (mục 6). Script giải nén các gói, so cuboid đã lưu với GT nuScenes và ghi `analysis/study_results.md`, `jobs.csv` (mỗi job một dòng), `boxes.csv` (mỗi hộp một dòng). Gói pilot (TV1) không tính, trừ khi thêm `--include-pilot`. Không ghi gì vào CVAT.
+
+| Số đo | Cách tính |
+|---|---|
+| Thời gian / frame | Tổng `send:working_time` của job (CVAT đo, bỏ lúc không thao tác); kèm thời gian theo sheet |
+| Xe cần gán | Xe `car` trong GT, cách cảm biến ≤ 30 m, ≥ 5 điểm LiDAR: S1 15, S2 15, S3 18 xe. Xe 1–4 điểm không bắt buộc |
+| Tìm được (recall) | Ghép một-một cuboid đã lưu với hộp GT (BEV IoU ≥ 0,1 hoặc tâm cách ≤ 1,5 m, IoU cao trước) |
+| Hộp đạt | BEV IoU ≥ 0,5 và lệch hướng ≤ 30° (tính cả đầu / đuôi) |
+| Chất lượng | BEV IoU, 3D IoU, sai số tâm, lệch hướng, sai kích thước của từng hộp; số hộp ngược đầu (> 150°) |
+| Hộp thừa | Cuboid không ghép được với hộp GT nào |
+| Thao tác | Số click Auto, đề xuất Review, Y, Esc, vẽ tay, sửa (di chuyển / xoay / đổi kích thước), Undo |
+| Chờ detector | Từ `detecting` tới đề xuất kế tiếp, trung vị theo job |
+| Làm đúng cách được giao | Cảnh báo khi job `manual` có Auto, job `geometric` có detector, job `detector` không gọi detector, job không có Save hoặc không có cuboid |
 
 ---
 
@@ -390,7 +414,8 @@ Sau đó build lại image UI (mục 2).
 | Đường dẫn | Nội dung |
 |---|---|
 | `N1-01C_FINAL_REPORT.md`, `N1-01C_TECHNICAL_PROPOSAL.md` | Báo cáo, đề xuất kỹ thuật |
-| `STUDY.md`, `study/sheet_template.csv` | Hướng dẫn phiên đo người dùng, mẫu sheet ghi giờ |
+| `STUDY.md`, `study/sheet_template.csv`, `study/tool_test_template.csv` | Hướng dẫn phiên đo người dùng, mẫu sheet ghi giờ, mẫu kết quả test tool |
+| `tools/study_export.mjs`, `tools/study_analyze.mjs` | Xuất gói đo của từng người; tổng hợp các gói và bảng test tool thành bảng kết quả |
 | `tests/test_auto_cuboid.mjs` | Test thuật toán |
 | `tools/` | Chuyển đổi nuScenes, tạo task, mô phỏng LiDAR, đánh giá offline |
 | `detector/` | Dockerfile và nuclio function của CenterPoint |

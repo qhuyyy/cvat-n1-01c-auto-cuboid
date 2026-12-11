@@ -35,23 +35,28 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) =>
 const DB = args['db-container'] || 'cvat_db';
 const CH = args['ch-container'] || 'cvat_clickhouse';
 const CVAT_URL = args['cvat-url'] || 'http://localhost:8080';
-const METHODS = ['manual', 'geometric', 'detector', 'practice'];
+const METHODS = ['manual', 'geometric', 'detector', 'practice', 'unused'];
 
 // Study design (plan, section 3.4). The study task holds one frame per set (make_nuscenes_task.py --study).
 const STUDY_SETS = { 'scene-0103': 'S1', 'scene-0655': 'S2', 'scene-0916': 'S3', 'scene-0757': 'practice' };
 // TV2-TV5 annotate in the study; TV1 (team lead, wrote the tool) only runs the pilot, not counted
-const STUDY_METHODS = { // member -> set -> method, and the order of the sets
-    TV1: { S1: 'manual', S2: 'geometric', S3: 'detector', order: ['S1', 'S2', 'S3'], pilot: true },
-    TV2: { S1: 'manual', S2: 'geometric', S3: 'detector', order: ['S1', 'S2', 'S3'] },
-    TV3: { S1: 'geometric', S2: 'detector', S3: 'manual', order: ['S1', 'S2', 'S3'] },
-    TV4: { S1: 'detector', S2: 'manual', S3: 'geometric', order: ['S1', 'S2', 'S3'] },
-    TV5: { S1: 'manual', S2: 'detector', S3: 'geometric', order: ['S3', 'S2', 'S1'] },
+// v2.3 (2026-12-11): TV2 and TV3 have an NVIDIA GPU (3 jobs: manual, geometric, detector; detector on the mini_val
+// sets S1 / S3 only), TV4 and TV5 have none (2 jobs: manual and geometric on S1 / S3, S2 unused). Every annotator does
+// manual and geometric (within-person comparison); manual first for TV2 / TV4, geometric first for TV3 / TV5.
+// Per set: S1 detector, manual x2, geometric; S2 manual, geometric; S3 detector, manual, geometric x2.
+const STUDY_METHODS = { // member -> set -> method (null: job not used), and the order of the sets
+    TV1: { S1: 'manual', S2: 'geometric', S3: 'detector', order: ['S1', 'S2', 'S3'], pilot: true, gpu: true },
+    TV2: { S1: 'detector', S2: 'manual', S3: 'geometric', order: ['S1', 'S2', 'S3'], gpu: true },
+    TV3: { S1: 'manual', S2: 'geometric', S3: 'detector', order: ['S2', 'S1', 'S3'], gpu: true },
+    TV4: { S1: 'geometric', S2: null, S3: 'manual', order: ['S3', 'S1'], gpu: false },
+    TV5: { S1: 'manual', S2: null, S3: 'geometric', order: ['S3', 'S1'], gpu: false },
 };
 const METHOD_HOWTO = {
-    practice: 'practice: try Draw cuboid, Auto, Auto + detector freely (not counted)',
+    practice: 'practice: try Draw cuboid and Auto (click) freely, + detector if this machine has one (not counted)',
     manual: 'Draw cuboid (normal), Auto NOT used',
     geometric: 'Auto (click), "Use 3D detector" OFF',
     detector: 'Auto (click), "Use 3D detector" ON',
+    unused: 'not used by this member: do not open',
 };
 
 function fail(message) {
@@ -104,7 +109,9 @@ function studyJobs(task, member) {
     return taskJobs(task).map(({ job, scene }) => {
         const set = STUDY_SETS[scene] ?? null;
         if (!set) fail(`job ${job} (${scene}) is not a study scene: was the task made with make_nuscenes_task.py --study?`);
-        return { job, scene, set, method: set === 'practice' ? 'practice' : (design ? design[set] : null) };
+        let method = design ? design[set] ?? 'unused' : null;
+        if (set === 'practice') method = 'practice';
+        return { job, scene, set, method };
     });
 }
 
@@ -186,7 +193,8 @@ const git = (gitArgs) => (run('git', ['-C', repoRoot, ...gitArgs], { allowFail: 
 const useTask = args.task && args.task !== 'true';
 const jobs = useTask ? studyJobs(args.task, args.member && args.member !== 'true' ? args.member : null) :
     parseJobs(args.jobs);
-const jobIds = jobs.map((j) => j.job);
+// jobs a member does not use are not exported
+const jobIds = jobs.filter((j) => j.method !== 'unused').map((j) => j.job);
 
 // ------------------------------------------------------------------ plan mode (what to do in which job)
 if (args.plan) {
@@ -200,6 +208,10 @@ if (args.plan) {
         console.log(`  ${i}. job ${String(j.job).padEnd(5)} ${set.padEnd(8)} ${j.scene}  ${CVAT_URL}/tasks/${args.task}/jobs/${j.job}`);
         console.log(`       ${METHOD_HOWTO[j.method]}`);
     });
+    for (const j of jobs.filter((x) => x.method === 'unused')) {
+        console.log(`  -  job ${String(j.job).padEnd(5)} ${j.set.padEnd(8)} ${j.scene}  ${METHOD_HOWTO.unused}`);
+    }
+    if (!STUDY_METHODS[args.member].gpu) console.log('  (no NVIDIA GPU: no detector job)');
     process.exit(0);
 }
 
@@ -308,6 +320,7 @@ const perJob = Object.fromEntries(jobRows.map((r) => {
 const manifest = {
     member,
     pilot: Boolean(STUDY_METHODS[member]?.pilot),
+    gpu: STUDY_METHODS[member]?.gpu ?? null,
     exportedAt: new Date().toISOString(),
     timestampsAre: 'UTC',
     code: {

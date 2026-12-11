@@ -1,6 +1,15 @@
 # N1-01C: hướng dẫn phiên đo người dùng (cho thành viên)
 
-Người gán trong phiên đo: **TV2, TV3, TV4, TV5**. Mỗi người tự chạy CVAT trên máy mình, gán nhãn 3 frame bằng 3 cách khác nhau, rồi gửi một file zip về cho trưởng nhóm (TV1). Log thao tác được CVAT ghi tự động. Bạn chỉ cần làm đúng các bước dưới đây.
+Người gán trong phiên đo: **TV2, TV3, TV4, TV5**. Mỗi người tự chạy CVAT trên máy mình, gán nhãn các frame được giao bằng các cách khác nhau, rồi gửi một file zip về cho trưởng nhóm (TV1).
+
+| Người | Card NVIDIA | Test tool (mục T) | Phiên đo (mục C) | Gửi trưởng nhóm |
+|---|---|---|---|---|
+| TV2 Nguyễn Xuân Anh | Có | T6 bước 1–8, T7 bước 1, 2, 6 | 3 job: `detector`, `manual`, `geometric` | `TV2_tool_test.csv` + ảnh; ảnh smoke test; `TV2_<ngày>.zip`; video OBS |
+| TV3 Nguyễn Bảo Khánh | Có | T6 bước 1–8, T7 bước 1, 2, 6 | 3 job: `geometric`, `manual`, `detector` | như trên, tên TV3 |
+| TV4 Nguyễn Sỹ Kiên | Không | T6 bước 8, T7 bước 1–6 | 2 job: `manual`, `geometric` | như trên, tên TV4 |
+| TV5 Lê Ngọc Dũng | Không | T6 bước 8, T7 bước 1–6 | 2 job: `geometric`, `manual` | như trên, tên TV5 |
+
+Thứ tự job và job nào dùng cách nào: lệnh `--plan` ở mục C in ra, đừng tự chọn. Log thao tác được CVAT ghi tự động. Bạn chỉ cần làm đúng các bước dưới đây.
 
 TV1 (trưởng nhóm, người viết tool) chỉ chạy pilot với `--member TV1`; gói pilot được đánh dấu `pilot` và không tính vào kết quả.
 
@@ -54,7 +63,7 @@ python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out
 
 Tạo task với các label `car`, `truck`, `bus`, `pedestrian`, `barrier`, `traffic_cone`, `bicycle`, `motorcycle` (kiểu Cuboid), **Segment size = 10**, **Chunk size = 1** (Advanced configuration; chunk mặc định làm mở job mất ~15 s).
 
-**T6. Danh sách kiểm tra** (trên task của T5; ghi Đạt / Không đạt, kèm ảnh khi không đạt). **Bước 1–7 cần detector, tức là cần card NVIDIA.** Máy không có card: làm bước 8 và bảng T7, ghi "Không có card NVIDIA" ở bước 1–7.
+**T6. Danh sách kiểm tra** (trên task của T5; ghi Đạt / Không đạt, kèm ảnh khi không đạt). **Bước 1–7 cần detector, tức là cần card NVIDIA.** Máy không có card: làm bước 8 và bảng T7, ghi `Không áp dụng` ở bước 1–7.
 
 | # | Thao tác | Kết quả đúng |
 |---|---|---|
@@ -78,7 +87,14 @@ Tạo task với các label `car`, `truck`, `bus`, `pedestrian`, `barrier`, `tra
 | 5 | Trang **Models** của CVAT | Không có *N1-01C CenterPoint 3D (nuScenes)* (đúng với máy không có card) |
 | 6 | Popover: **Create as: Track**. Frame đầu: **A**, click một xe, Enter. Sang frame kế (phím F): **A**, click lại xe đó, Enter. Nếu hộp của track đã lệch khỏi xe: chọn track trong danh sách bên phải trước, rồi **A** và click | Frame đầu: dòng trạng thái `Enter: new track`, danh sách có **CUBOID TRACK**. Frame kế: `Enter: keyframe of track car ...`, vẫn 1 object, track có keyframe ở frame này. Ctrl+Z gỡ keyframe. Xong: đặt lại **Create as: Shape** |
 
-Gửi trưởng nhóm bảng kết quả và thời gian ước lượng cho một frame (tự bấm giờ), cùng mọi chỗ thấy khó dùng.
+**Gửi kết quả test:** chép `n1-01c/study/tool_test_template.csv` thành `TVx_tool_test.csv` (ví dụ `TV4_tool_test.csv`), mở bằng Excel và điền:
+- cột `member`: mã của bạn (TV2…TV5); cột `gpu`: `co` hoặc `khong`;
+- cột `result` mỗi dòng: `Đạt`, `Không đạt` hoặc `Không áp dụng` (cột `applies_to` ghi bước dành cho máy nào: `gpu`, `nogpu`, `all`);
+- `Không đạt`: ghi lý do ở `note`, tên file ảnh ở `screenshot`;
+- dòng `TIME`: số phút tự bấm giờ để gán xong 1 frame bằng Auto (click), ghi ở cột `minutes`;
+- mọi chỗ thấy khó dùng: ghi ở `note` của bước liên quan.
+
+Lưu dạng CSV (giữ tên cột), gửi cùng ảnh lên thư mục Drive của nhóm. Đừng đổi tên bước hay thêm cột: trưởng nhóm gộp các file bằng script.
 
 ---
 
@@ -270,15 +286,15 @@ Chuẩn bị:
 Làm các job theo **đúng thứ tự** `--plan` in ra:
 
 1. **Job tập (15 phút):** thử cả 3 cách. Không tính vào kết quả.
-2. **3 job đo**, mỗi job dùng đúng cách được giao:
+2. **Các job đo** (3 job với máy có card NVIDIA, 2 job với máy không có card), mỗi job dùng đúng cách được giao:
 
    | Cách | Làm thế nào |
    |---|---|
    | `manual` | Chỉ dùng **Draw cuboid** thường. Không bấm Auto. |
    | `geometric` | Dùng **Auto (click)**, tắt **Use 3D detector**. Được chỉnh tay hộp sau khi đặt, được vẽ tay nếu Auto không ra được. |
-   | `detector` | Dùng **Auto (click)**, bật **Use 3D detector**. Được chỉnh tay và vẽ tay như trên. |
+   | `detector` | Dùng **Auto (click)**, bật **Use 3D detector**. Được chỉnh tay và vẽ tay như trên. Được dùng Shift+A (Review) |
 
-   **Máy không có card NVIDIA mà `--plan` giao cách `detector`:** không tự đổi sang cách khác. Làm các job còn lại, để trống job đó, ghi vào sheet "không có card NVIDIA" và báo trưởng nhóm.
+   TV4, TV5 (không có card NVIDIA) chỉ có 2 job đo; `--plan` ghi job còn lại là `not used by this member: do not open`, đừng mở job đó. Cả hai cách đều dùng **Create as: Shape** (không tạo track trong phiên đo).
 
    Nghỉ 5 phút giữa 2 job.
 
@@ -305,7 +321,7 @@ node n1-01c/tools/study_export.mjs --member TV2 --task 5 --sheet D:\TV2_sheet.cs
 - Nếu thấy dòng `WARNING: the working tree has local changes`: báo trưởng nhóm trước khi gửi.
 - Gói chỉ chứa log thao tác và các cuboid trên nuScenes mini, không chứa tên, email hay dữ liệu gốc.
 
-Gửi file zip và video OBS lên thư mục Drive của nhóm (chỉ 5 người có quyền). Không gửi qua kênh công khai.
+Gửi file zip, video OBS và `TVx_tool_test.csv` (mục T) lên thư mục Drive của nhóm (chỉ 5 người có quyền). Không gửi qua kênh công khai.
 
 ---
 
@@ -326,6 +342,8 @@ Gửi file zip và video OBS lên thư mục Drive của nhóm (chỉ 5 người
 
 ## Ghi chú cho người phân tích
 
-- Bộ frame: S1 = `scene-0103` frame 6, S2 = `scene-0655` frame 8, S3 = `scene-0916` frame 3, tập = `scene-0757` frame 6 (chỉ số trong lưới 10 frame/scene của `make_nuscenes_task.py`). Mỗi bộ có 15–17 xe có ≥ 5 điểm LiDAR trong 30 m (16, 16 và 20 xe nếu tính cả xe có 1–4 điểm), theo GT nuScenes.
-- `scene-0103` và `scene-0916` thuộc *mini_val*: detector chưa thấy khi train. `scene-0655` thuộc *mini_train*, detector đã thấy khi train, nên kết quả của cách `detector` trên S2 có thể tốt hơn thực tế. Cần ghi rõ điều này khi báo cáo.
-- Phân công cách gán theo người nằm trong `STUDY_METHODS` của `n1-01c/tools/study_export.mjs` (giống bảng mục 3.4 của kế hoạch).
+- Bộ frame: S1 = `scene-0103` frame 6, S2 = `scene-0655` frame 8, S3 = `scene-0916` frame 3, tập = `scene-0757` frame 6 (chỉ số trong lưới 10 frame/scene của `make_nuscenes_task.py`). Xe cần gán theo GT nuScenes (xe `car`, ≤ 30 m tính từ cảm biến LiDAR, ≥ 5 điểm): S1 15, S2 15, S3 18; thêm 1, 0 và 3 xe có 1–4 điểm (đếm lại ngày 11/12/2026 bằng `study_analyze.mjs`).
+- Tổng hợp: `node n1-01c/tools/study_analyze.mjs --frames ../data/nuscenes_eval/frames.json --in <thư mục chứa các zip và TVx_tool_test.csv>`; định nghĩa các số đo ở README mục 6.1.
+- Phân công v2.3: S1 có `detector` (TV2), `manual` (TV3, TV5), `geometric` (TV4); S2 có `manual` (TV2), `geometric` (TV3); S3 có `detector` (TV3), `manual` (TV4), `geometric` (TV2, TV5). Cách `detector` chỉ có 2 người: báo theo từng người, không gộp thành kết luận chung.
+- `scene-0103` và `scene-0916` thuộc *mini_val*: detector chưa thấy khi train. `scene-0655` thuộc *mini_train*, detector đã thấy khi train, từ v2.3 không ai dùng cách `detector` trên S2.
+- Phân công cách gán theo người nằm trong `STUDY_METHODS` của `n1-01c/tools/study_export.mjs` (v2.3 đổi so với bảng mục 3.4 của kế hoạch vì TV4, TV5 không có card NVIDIA).
