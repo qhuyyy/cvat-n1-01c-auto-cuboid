@@ -55,6 +55,16 @@ while ($true) {
 }
 Write-Step "CVAT is up at $Url"
 
+# the workers (import, chunks...) run the tasks: a worker that keeps restarting leaves new tasks at "Queued 0%".
+# Seen on Windows: a server image built from a CRLF checkout of backend_entrypoint.d/cvat.conf ("Unexpected component")
+Start-Sleep -Seconds 5
+$restarting = @(docker ps -a --filter 'name=cvat_worker' --format '{{.Names}} {{.Status}}') | Where-Object { $_ -match 'Restarting|Exited' }
+if ($restarting) {
+    throw ("CVAT workers are not running (" + (($restarting | ForEach-Object { ($_ -split ' ')[0] }) -join ', ') +
+        "): new tasks would stay at Queued 0%. Fix: n1-01c/STUDY.md section E, row 'Queued 0%' (README 2.2 step 0).")
+}
+Write-Step "CVAT workers running"
+
 # the detector logs "CenterPoint ready" after loading the model and the warm-up run
 if ($names -contains $detector) {
     $since = docker inspect $detector --format '{{.State.StartedAt}}'

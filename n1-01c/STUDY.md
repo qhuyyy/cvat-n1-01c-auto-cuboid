@@ -28,7 +28,7 @@ Gặp lỗi ở bước nào thì dừng ở bước đó và báo trưởng nh�
 
 ## T. Test lại tool bản v2.3 (tag `n101c-v2.3`)
 
-Phần này là **test tool**, tách khỏi phiên đo (A–D vẫn dùng tag ghi ở A2 cho tới khi trưởng nhóm báo khác). Bản v2.3 thêm: **Auto (click) tạo track** (*Create as: Track*, dùng được cả máy không có card, xem T7 bước 6), chế độ lõi cho máy không có card NVIDIA (thông báo `no 3D detector`), kiểm tra bố cục thư mục nuScenes khi tạo task. Từ v2.2: Review: Track (Shift+T), detector chạy trước cả job và giữ kết quả khi tải lại trang, detector warm-up lúc khởi động, hộp thoại "Add N boxes" nhớ câu trả lời trong job, thông báo ngắn hơn, script `n1-01c/start.ps1`.
+Phần này là **test tool**, làm trước phiên đo. Phiên đo (A–D) dùng cùng tag `n101c-v2.3`. Bản v2.3 thêm: **Auto (click) tạo track** (*Create as: Track*, dùng được cả máy không có card, xem T7 bước 6), chế độ lõi cho máy không có card NVIDIA (thông báo `no 3D detector`), kiểm tra bố cục thư mục nuScenes khi tạo task. Từ v2.2: Review: Track (Shift+T), detector chạy trước cả job và giữ kết quả khi tải lại trang, detector warm-up lúc khởi động, hộp thoại "Add N boxes" nhớ câu trả lời trong job, thông báo ngắn hơn, script `n1-01c/start.ps1`.
 
 **T1. Lấy code.** Đã cài theo mục A:
 
@@ -37,7 +37,16 @@ git fetch origin --tags
 git checkout n101c-v2.3
 ```
 
-`git describe --tags` phải in `n101c-v2.3`. Chưa cài: làm mục A, nhưng ở A2 checkout `n101c-v2.3`. Kiểm tra thuật toán: `node n1-01c/tests/test_auto_cuboid.mjs` phải ra `ALL PASS`, rồi `git checkout n1-01c/results`.
+Đã fetch tag `n101c-v2.3` trước ngày 12/12 thì thêm `--force` vào lệnh fetch (`git fetch origin --tags --force`) rồi checkout lại: tag đã được dời. `git describe --tags` phải in `n101c-v2.3`. Chưa cài: làm mục A.
+
+Làm mới file cấu hình worker (bản v2.3 bắt file này dùng xuống dòng kiểu Linux; bản đã checkout trên Windows còn kiểu CRLF, làm worker CVAT không chạy, task đứng `Queued 0%`):
+
+```powershell
+Remove-Item backend_entrypoint.d\cvat.conf
+git checkout -- backend_entrypoint.d
+```
+
+Rồi chạy `docker ps -a --filter name=cvat_worker`: mọi worker phải `Up`. Thấy `Restarting`: build lại server theo mục E, dòng *Task đứng Queued 0%*. Kiểm tra thuật toán: `node n1-01c/tests/test_auto_cuboid.mjs` phải ra `ALL PASS`, rồi `git checkout n1-01c/results`.
 
 **T2. Build lại UI** (máy đã chạy CVAT 2.83 thì không cần build lại `cvat_server`; còn ở CVAT 2.82 thì build cả `cvat_server cvat_ui` như A3, database tự migrate khi khởi động):
 
@@ -119,10 +128,10 @@ Lưu dạng CSV (giữ tên cột), gửi cùng ảnh lên thư mục Drive củ
 ```powershell
 git clone https://github.com/qhuyyy/cvat-n1-01c-auto-cuboid.git
 cd cvat-n1-01c-auto-cuboid
-git checkout n101c-study-v1.2
+git checkout n101c-v2.3
 ```
 
-Mọi người phải dùng đúng tag này. **Ai đã cài bằng tag `n101c-study-v1.1`:** chỉ cần chạy `git fetch --tags` rồi `git checkout n101c-study-v1.2`, **không cần build lại** (bản v1.2 chỉ đổi phân công trong `study_export.mjs`, UI giữ nguyên). Smoke test đã qua ở v1.1 vẫn có giá trị. Không sửa file nào trong repo: script xuất sẽ ghi lại commit, và gói từ code đã sửa (`-dirty`) sẽ không được dùng.
+Mọi người phải dùng đúng tag này (phân công phiên đo nằm trong code của tag). **Ai đã cài bằng tag cũ** (`n101c-study-v1.x`, `n101c-v2.x`): làm mục T1 và T2 thay vì cài lại. Không sửa file nào trong repo: script xuất sẽ ghi lại commit, và gói từ code đã sửa (`-dirty`) sẽ không được dùng.
 
 Kiểm tra thuật toán (không cần CVAT):
 
@@ -148,7 +157,7 @@ Tạo tài khoản admin (chỉ lần đầu, tự đặt mật khẩu):
 docker exec -it cvat_server bash -ic "python3 ~/manage.py createsuperuser"
 ```
 
-Mở http://localhost:8080 và đăng nhập.
+Mở http://localhost:8080 và đăng nhập. Kiểm tra worker: `docker ps -a --filter name=cvat_worker` phải thấy mọi `cvat_worker_*` ở trạng thái `Up`; thấy `Restarting` thì đừng tạo task, xem mục E dòng *Task đứng Queued 0%*.
 
 ### A4. Cài detector CenterPoint
 
@@ -337,6 +346,7 @@ Gửi file zip, video OBS và `TVx_tool_test.csv` (mục T) lên thư mục Driv
 | `make_nuscenes_task.py` báo `nuScenes folder layout is wrong` hoặc `FileNotFoundError` | Sai bố cục thư mục nuScenes, xem A5; làm theo dòng `fix:` script in ra |
 | `docker run --gpus all ...` báo `could not select device driver` | Máy không có card NVIDIA hoặc Docker Desktop chưa thấy card: bỏ qua A4, dùng chế độ lõi |
 | Build UI báo hết bộ nhớ | Tăng RAM cho Docker Desktop rồi build lại |
+| Task đứng `Queued 0%`; `docker ps -a --filter name=cvat_worker` thấy worker `Restarting`; `docker logs cvat_worker_import` báo `Unexpected component` | File `backend_entrypoint.d/cvat.conf` bị xuống dòng kiểu Windows (CRLF) khi build image server. Ở thư mục repo (tag `n101c-v2.3` trở lên): `Remove-Item backend_entrypoint.d\cvat.conf`, `git checkout -- backend_entrypoint.d`, rồi build lại server `docker compose -f docker-compose.yml -f docker-compose.dev.yml build cvat_server` và chạy lại lệnh `up -d` ở A3 (dữ liệu CVAT giữ nguyên). Task đã đứng Queued thì xoá và tạo lại. `start.ps1` báo lỗi này khi khởi động |
 
 ---
 

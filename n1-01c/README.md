@@ -75,6 +75,8 @@ Tạo tài khoản admin (lần đầu):
 docker exec -it cvat_server bash -ic "python3 ~/manage.py createsuperuser"
 ```
 
+Kiểm tra worker: `docker ps -a --filter name=cvat_worker` phải thấy mọi `cvat_worker_*` ở trạng thái `Up` (thấy `Restarting`: xem mục 2.2 bước 0).
+
 Mở http://localhost:8080 và đăng nhập. Kiểm tra đúng UI: mở một job 3D, rê chuột vào **Draw a cuboid** ở thanh trái, popover phải có **Auto (click)**, **Review: Shape** và **Review: Track**.
 
 ### 2.2 Cập nhật từ bản cũ (v2.0–v2.2, study-v1.x)
@@ -84,6 +86,14 @@ git fetch origin --tags
 git checkout n101c-v2.3
 ```
 
+0. **File cấu hình worker** (từ v2.3 `.gitattributes` bắt `*.conf` và `supervisord/` dùng LF). Bản checkout cũ trên Windows (`core.autocrlf=true`) còn `backend_entrypoint.d/cvat.conf` kiểu CRLF; image server build từ đó làm mọi worker khởi động lại liên tục (`Unexpected component`), task đứng `Queued 0%`. Làm mới file:
+
+   ```powershell
+   Remove-Item backend_entrypoint.d\cvat.conf
+   git checkout -- backend_entrypoint.d
+   ```
+
+   Rồi `docker ps -a --filter name=cvat_worker`: thấy `Restarting` thì build lại server (`... build cvat_server`, rồi `up -d` không có `--no-deps`); dữ liệu giữ nguyên.
 1. **UI** (đổi ở mọi bản), dữ liệu CVAT giữ nguyên:
 
    ```powershell
@@ -105,7 +115,7 @@ Muốn rollback UI: trước khi build, gắn tag dự phòng (`docker tag cvat/
 powershell -ExecutionPolicy Bypass -File n1-01c\start.ps1
 ```
 
-Script chỉ `docker start` các container đã có (traefik, CVAT, nuclio, detector), không tạo lại hay đổi phiên bản; chờ CVAT trả lời và detector warm-up xong rồi in `READY`. Máy chưa cài detector: in thêm `no 3D detector deployed: core mode only`, bình thường với máy không có card NVIDIA. `-All` bật cả các function nuclio khác (SAM, YOLO).
+Script chỉ `docker start` các container đã có (traefik, CVAT, nuclio, detector), không tạo lại hay đổi phiên bản; chờ CVAT trả lời, kiểm tra các worker CVAT đang chạy (worker khởi động lại liên tục thì dừng và chỉ cách sửa ở mục 2.2 bước 0), chờ detector warm-up xong rồi in `READY`. Máy chưa cài detector: in thêm `no 3D detector deployed: core mode only`, bình thường với máy không có card NVIDIA. `-All` bật cả các function nuclio khác (SAM, YOLO).
 
 ---
 

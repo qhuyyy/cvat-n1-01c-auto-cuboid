@@ -15,6 +15,11 @@ LICENSE         text
 *.conf          text
 *.mimetypes     text
 *.sh            text eol=lf
+# N1-01C: files read inside the Linux containers keep LF on Windows (core.autocrlf=true turned
+# backend_entrypoint.d/cvat.conf into CRLF and every CVAT worker kept restarting: "Unexpected component")
+*.conf          text eol=lf
+backend_entrypoint.d/** text eol=lf
+supervisord/**  text eol=lf
 
 *.avi           binary
 *.bmp           binary
