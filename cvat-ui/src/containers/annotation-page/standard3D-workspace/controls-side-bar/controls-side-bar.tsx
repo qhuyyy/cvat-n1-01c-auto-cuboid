@@ -17,7 +17,8 @@ import {
 } from 'actions/annotation-actions';
 import ControlsSideBarComponent from 'components/annotation-page/standard3D-workspace/controls-side-bar/controls-side-bar';
 import { ActiveControl, CombinedState } from 'reducers';
-import { ObjectType, ShapeType } from 'cvat-core-wrapper';
+import { ShapeType } from 'cvat-core-wrapper';
+import { autoObjectType } from 'utils/auto-cuboid-start';
 
 interface StateToProps {
     canvasInstance: Canvas3d;
@@ -90,7 +91,7 @@ function dispatchToProps(dispatch: any): DispatchToProps {
         },
         onAutoCuboidStart(labelID: number): void {
             dispatch(rememberObject({
-                activeObjectType: ObjectType.SHAPE,
+                activeObjectType: autoObjectType(),
                 activeShapeType: ShapeType.CUBOID,
                 activeLabelID: labelID,
             }));

@@ -139,6 +139,34 @@ function cacheKey(job: Job, frame: number, functionId: string): string {
     return `${functionId}:${DETECTOR_THRESHOLD}:${job.id}:${frame}`;
 }
 
+// N1-01C: is the detector function deployed in this CVAT? A machine without an NVIDIA GPU has none (the detector
+// does not run on the CPU). Checked with the function list, no frame is sent. A found function is remembered for the
+// page; a missing one is checked again after MISSING_RECHECK_MS (it may be deployed meanwhile). Without it, Review /
+// Snap say so instead of a failed request, and nothing is detected in advance.
+const MISSING_RECHECK_MS = 30000;
+let deployed: { functionId: string; found: boolean; at: number } | null = null;
+
+export async function isDetectorDeployed(functionId: string): Promise<boolean> {
+    if (deployed && deployed.functionId === functionId &&
+        (deployed.found || Date.now() - deployed.at < MISSING_RECHECK_MS)) {
+        return deployed.found;
+    }
+    try {
+        const { models } = await core.lambda.list();
+        const found = models.some((model) => String(model.id) === functionId);
+        deployed = { functionId, found, at: Date.now() };
+        return found;
+    } catch {
+        // the list itself failed (e.g. nuclio not running): the request reports the problem
+        return true;
+    }
+}
+
+export function noDetectorText(functionId: string): string {
+    return `no 3D detector in this CVAT ("${functionId}" is not deployed; it needs an NVIDIA GPU, ` +
+        'see n1-01c/README.md section 5). Auto (click) works without it (geometric estimate).';
+}
+
 // prefetch: a request made in advance, not by the annotator (does not mark the detector as used)
 export function getFrameDetections(
     job: Job, frame: number, functionId: string, prefetch = false,
@@ -203,6 +231,11 @@ async function runPrefetch(): Promise<void> {
     if (prefetchRunning) return;
     prefetchRunning = true;
     try {
+        // no detector in this CVAT: nothing to detect in advance (no requests that can only fail)
+        if (prefetchTarget && !(await isDetectorDeployed(prefetchTarget.functionId))) {
+            prefetchTarget = null;
+            return;
+        }
         while (prefetchTarget) {
             const target = prefetchTarget;
             const next = nextPrefetchFrame(target);

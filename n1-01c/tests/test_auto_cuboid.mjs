@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
     estimateCuboid, angularDistance, pickDetection, proposeFromDetection,
     rotateProposal, turnProposalManually, applyHeadingConvention, selectBatchDetections, matchDetectionToCuboid, bevIoU,
+    matchProposalToTrack, trackKeyframeFromProposal,
     estimateFrameMotion, applyFrameMotion, alignHeadingsToPrevious, associateTracks,
 } from '../../cvat-canvas3d/src/typescript/autoCuboid.ts';
 import { computePointColors, valueRange, rainbow } from '../../cvat-canvas3d/src/typescript/pointColors.ts';
@@ -446,6 +447,36 @@ const sweepPass = sweepErr[Math.floor(sweepErr.length * 0.9)] <= 5;
         'Each track its own box (velocity, size kept, heading of the track); gone track and new car not used',
         { status: 'ok', confidence: 'high', clusterSize: 0, warnings: [], diagnostics: { elapsedMs: 0 } }, null, pass,
         `updates=${r.updates.map((x) => `${x.id}:${dets.indexOf(x.source)}${x.turned ? 't' : ''}`).join(' ')}, unmatched=${r.unmatched.join()}`);
+}
+
+// ---------- 23. F-10 Auto (click) as a track: the proposal matched to the track it lies on (logic) ----------
+{
+    // track boxes on this frame: car 1 at (10, 0), car 2 at (10, 3.5) (side by side), pedestrian 3 at (12, 0)
+    const tracks = [
+        { id: 1, points: [10, 0, -1, 0, 0, 0, 4.6, 1.9, 1.7], className: 'car' },
+        { id: 2, points: [10, 3.5, -1, 0, 0, 0, 4.6, 1.9, 1.7], className: 'car' },
+        { id: 3, points: [12, 0, -1, 0, 0, 0, 0.7, 0.7, 1.8], className: 'pedestrian' },
+    ];
+    const onCar1 = matchProposalToTrack([10.6, 0.3, -1.1, 0, 0, 0.1, 4.4, 1.8, 1.5], 'car', tracks);
+    const onCar2 = matchProposalToTrack([9.5, 3.2, -1.1, 0, 0, 0, 4.4, 1.8, 1.5], 'car', tracks);
+    const between = matchProposalToTrack([10, 1.75, -1.1, 0, 0, 0, 1, 0.5, 1.5], 'car', tracks);
+    const far = matchProposalToTrack([20, 0, -1, 0, 0, 0, 4.4, 1.8, 1.5], 'car', tracks);
+    const otherClass = matchProposalToTrack([12, 0, -1, 0, 0, 0, 0.7, 0.7, 1.8], 'car', [tracks[2]]);
+    const ped = matchProposalToTrack([12.3, 0.1, -1, 0, 0, 0, 0.7, 0.7, 1.8], 'pedestrian', tracks);
+    // keyframe: position / heading of the proposal, size of the track, bottom of the proposal kept
+    const kf = trackKeyframeFromProposal([10.6, 0.3, -1.1, 0, 0, 0.1, 4.4, 1.8, 1.5, 0, 0], tracks[0].points);
+    const bottom = -1.1 - 1.5 / 2;
+    const kfOk = kf.points[0] === 10.6 && kf.points[1] === 0.3 && Math.abs(kf.points[2] - (bottom + 1.7 / 2)) < 1e-9 &&
+        kf.points[5] === 0.1 && kf.points[6] === 4.6 && kf.points[7] === 1.9 && kf.points[8] === 1.7 &&
+        kf.points.length === 9 && !kf.oppositeHeading;
+    const back = trackKeyframeFromProposal([10, 0, -1, 0, 0, Math.PI - 0.1, 4.4, 1.8, 1.5], tracks[0].points);
+    const pass = onCar1?.id === 1 && onCar2?.id === 2 && far === null && otherClass === null && ped?.id === 3 &&
+        (between === null || between.id === 1 || between.id === 2) && kfOk && back.oppositeHeading;
+    record('23. Auto track: proposal on a track (logic)',
+        'Proposal on car 1 / car 2 -> that track; far or other class -> new track; keyframe keeps the track size',
+        { status: 'ok', confidence: 'high', clusterSize: 0, warnings: [], diagnostics: { elapsedMs: 0 } }, null, pass,
+        `car1=${onCar1?.id} car2=${onCar2?.id} between=${between?.id ?? '-'} far=${far?.id ?? '-'} ` +
+        `other=${otherClass?.id ?? '-'} ped=${ped?.id} kf=${kfOk} opposite=${back.oppositeHeading}`);
 }
 
 const summary = { generatedAt: new Date().toISOString(), dataset: 'SYNTHETIC (lidar_sim.mjs)', priors: PRIORS, gtSizes: GT_SIZE, rows, sweep, failures };

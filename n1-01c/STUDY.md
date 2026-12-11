@@ -13,20 +13,22 @@ TV1 (trưởng nhóm, người viết tool) chỉ chạy pilot với `--member T
 
 Gặp lỗi ở bước nào thì dừng ở bước đó và báo trưởng nhóm, kèm ảnh chụp hoặc output của lệnh.
 
+> **Máy có card NVIDIA hay không?** Kiểm tra trước khi cài (mục A1). Detector (CenterPoint) **chỉ chạy được trên card NVIDIA**: trên máy chỉ có Intel/AMD, nó không chạy kể cả bằng CPU (thư viện sparse convolution của image hiện tại chỉ có bản GPU, đã thử ngày 11/12/2026). Máy không có card vẫn dùng được **chế độ lõi**: vẽ cuboid, **Auto (click)** bằng hình học, phím A/Y/Enter/Esc, Save. Không dùng được: **Review: Shape (Shift+A)**, **Review: Track (Shift+T)**, phím **U**, **Use 3D detector**. Máy không có card: bỏ qua A4 (không build image detector khoảng 15 GB), và trong mục T chỉ làm được bước 8 của T6.
+
 ---
 
-## T. Test lại tool bản v2.2 (tag `n101c-v2.2`)
+## T. Test lại tool bản v2.3 (tag `n101c-v2.3`)
 
-Phần này là **test tool**, tách khỏi phiên đo (A–D vẫn dùng tag ghi ở A2 cho tới khi trưởng nhóm báo khác). Bản v2.2 thêm: Review: Track (Shift+T), detector chạy trước cả job và giữ kết quả khi tải lại trang, detector warm-up lúc khởi động, hộp thoại "Add N boxes" nhớ câu trả lời trong job, thông báo ngắn hơn, script `n1-01c/start.ps1`.
+Phần này là **test tool**, tách khỏi phiên đo (A–D vẫn dùng tag ghi ở A2 cho tới khi trưởng nhóm báo khác). Bản v2.3 thêm: **Auto (click) tạo track** (*Create as: Track*, dùng được cả máy không có card, xem T7 bước 6), chế độ lõi cho máy không có card NVIDIA (thông báo `no 3D detector`), kiểm tra bố cục thư mục nuScenes khi tạo task. Từ v2.2: Review: Track (Shift+T), detector chạy trước cả job và giữ kết quả khi tải lại trang, detector warm-up lúc khởi động, hộp thoại "Add N boxes" nhớ câu trả lời trong job, thông báo ngắn hơn, script `n1-01c/start.ps1`.
 
 **T1. Lấy code.** Đã cài theo mục A:
 
 ```powershell
 git fetch origin --tags
-git checkout n101c-v2.2
+git checkout n101c-v2.3
 ```
 
-`git describe --tags` phải in `n101c-v2.2`. Chưa cài: làm mục A, nhưng ở A2 checkout `n101c-v2.2`. Kiểm tra thuật toán: `node n1-01c/tests/test_auto_cuboid.mjs` phải ra `ALL PASS`, rồi `git checkout n1-01c/results`.
+`git describe --tags` phải in `n101c-v2.3`. Chưa cài: làm mục A, nhưng ở A2 checkout `n101c-v2.3`. Kiểm tra thuật toán: `node n1-01c/tests/test_auto_cuboid.mjs` phải ra `ALL PASS`, rồi `git checkout n1-01c/results`.
 
 **T2. Build lại UI** (máy đã chạy CVAT 2.83 thì không cần build lại `cvat_server`; còn ở CVAT 2.82 thì build cả `cvat_server cvat_ui` như A3, database tự migrate khi khởi động):
 
@@ -40,9 +42,9 @@ docker compose -f docker-compose.yml -f components/serverless/docker-compose.ser
 
 Tải lại http://localhost:8080 bằng Ctrl+F5. Trong popover **Draw cuboid** phải có 2 nút **Review: Shape** và **Review: Track**; không thấy là UI cũ, build lại.
 
-**T3. Deploy lại detector** (`main.py` đổi): chép đè `n1-01c/detector/nuclio/main.py` và `function-gpu.yaml` vào thư mục deploy (`C:\n101c-deploy`), chạy lại lệnh `nuctl deploy` ở A4 bước 6. Không cần build lại image nền. Kiểm tra: `docker logs nuclio-nuclio-n101c-centerpoint 2>&1 | Select-String "warm-up"` phải có dòng `CenterPoint warm-up in ... ms` (chờ khoảng 1 phút sau deploy).
+**T3. Deploy lại detector** (chỉ máy có card NVIDIA và đã cài detector ở A4; máy không có card bỏ qua T3) (`main.py` đổi): chép đè `n1-01c/detector/nuclio/main.py` và `function-gpu.yaml` vào thư mục deploy (`C:\n101c-deploy`), chạy lại lệnh `nuctl deploy` ở A4 bước 6. Không cần build lại image nền. Kiểm tra: `docker logs nuclio-nuclio-n101c-centerpoint 2>&1 | Select-String "warm-up"` phải có dòng `CenterPoint warm-up in ... ms` (chờ khoảng 1 phút sau deploy).
 
-**T4. Mỗi lần bật máy / Docker:** `powershell -ExecutionPolicy Bypass -File n1-01c\start.ps1`, chờ dòng `READY`.
+**T4. Mỗi lần bật máy / Docker:** `powershell -ExecutionPolicy Bypass -File n1-01c\start.ps1`, chờ dòng `READY`. Máy không có detector: script in thêm `no 3D detector deployed: core mode only`, đó là bình thường, không phải lỗi.
 
 **T5. Task để test.** Review: Track cần job nhiều frame, nên tạo thêm một task (không dùng task đo):
 
@@ -52,7 +54,7 @@ python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out
 
 Tạo task với các label `car`, `truck`, `bus`, `pedestrian`, `barrier`, `traffic_cone`, `bicycle`, `motorcycle` (kiểu Cuboid), **Segment size = 10**, **Chunk size = 1** (Advanced configuration; chunk mặc định làm mở job mất ~15 s).
 
-**T6. Danh sách kiểm tra** (trên task của T5; ghi Đạt / Không đạt, kèm ảnh khi không đạt):
+**T6. Danh sách kiểm tra** (trên task của T5; ghi Đạt / Không đạt, kèm ảnh khi không đạt). **Bước 1–7 cần detector, tức là cần card NVIDIA.** Máy không có card: làm bước 8 và bảng T7, ghi "Không có card NVIDIA" ở bước 1–7.
 
 | # | Thao tác | Kết quả đúng |
 |---|---|---|
@@ -65,6 +67,17 @@ Tạo task với các label `car`, `truck`, `bus`, `pedestrian`, `barrier`, `tra
 | 7 | Tải lại trang (không Save), mở lại job, Shift+A | Không phải chờ detector |
 | 8 | Bấm **Save** rồi tải lại | Các hộp đã nhận còn nguyên |
 
+**T7. Máy không có card NVIDIA** (chế độ lõi; máy có card cũng nên làm để so). Bước 3–4 cần `n101c-v2.3` trở lên; với `n101c-v2.2`, Shift+A / U chỉ hiện "running the 3D detector..." rồi báo lỗi `failed`: ghi lại nội dung lỗi đó.
+
+| # | Thao tác | Kết quả đúng |
+|---|---|---|
+| 1 | Popover **Draw cuboid**: tắt **Use 3D detector**, bấm **Auto (click)**, click 3 xe: một xe gần, một xe xa (> 30 m), một xe ít điểm | Mỗi click ra một hộp nét đứt cùng dòng trạng thái; xe xa / ít điểm có thể ra độ tin cậy `low` |
+| 2 | Với một hộp: **Y**, rồi **Enter**; với hộp khác: **Esc** | Y xoay 180°, Enter nhận hộp (**CUBOID SHAPE**), Esc bỏ |
+| 3 | Bấm **Shift+A** | Thông báo `Review detections: no 3D detector in this CVAT ...`, không treo, không chờ |
+| 4 | Chọn một cuboid, bấm **U** | Thông báo `Snap to detector: no 3D detector in this CVAT ...` |
+| 5 | Trang **Models** của CVAT | Không có *N1-01C CenterPoint 3D (nuScenes)* (đúng với máy không có card) |
+| 6 | Popover: **Create as: Track**. Frame đầu: **A**, click một xe, Enter. Sang frame kế (phím F): **A**, click lại xe đó, Enter. Nếu hộp của track đã lệch khỏi xe: chọn track trong danh sách bên phải trước, rồi **A** và click | Frame đầu: dòng trạng thái `Enter: new track`, danh sách có **CUBOID TRACK**. Frame kế: `Enter: keyframe of track car ...`, vẫn 1 object, track có keyframe ở frame này. Ctrl+Z gỡ keyframe. Xong: đặt lại **Create as: Shape** |
+
 Gửi trưởng nhóm bảng kết quả và thời gian ước lượng cho một frame (tự bấm giờ), cùng mọi chỗ thấy khó dùng.
 
 ---
@@ -74,7 +87,13 @@ Gửi trưởng nhóm bảng kết quả và thời gian ước lượng cho m�
 ### A1. Yêu cầu máy
 
 - Windows 10/11 có WSL2 (hoặc Linux). Các lệnh dưới đây viết cho PowerShell; lệnh `nuctl` chạy trong WSL (Ubuntu).
-- GPU NVIDIA, driver mới, Docker Desktop thấy được GPU. Kiểm tra: `docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi` phải in ra tên GPU.
+- Card NVIDIA (chỉ cần cho detector, xem ghi chú đầu trang). Kiểm tra máy có card không:
+
+  ```powershell
+  Get-CimInstance Win32_VideoController | Select-Object Name
+  ```
+
+  Có dòng `NVIDIA ...` thì cài driver mới, rồi kiểm tra Docker Desktop thấy card: `docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi` phải in ra tên card. Chỉ thấy Intel / AMD: máy không có card NVIDIA, bỏ qua A4 và báo trưởng nhóm.
 - Docker Desktop: Settings → Resources → cấp ít nhất 8 GB RAM; Settings → Resources → WSL integration → bật cho Ubuntu.
 - Ổ đĩa: xem mục A7 (khoảng 40 GB trống là đủ an toàn).
 - Git, Node.js ≥ 23.6, Python 3 + `numpy` (`pip install numpy`).
@@ -117,6 +136,12 @@ Mở http://localhost:8080 và đăng nhập.
 
 ### A4. Cài detector CenterPoint
 
+**Chỉ máy có card NVIDIA.** Trước khi build, chạy lệnh dưới đây; phải in ra tên card. Báo lỗi (`could not select device driver`, `nvidia-smi not found` …) thì **dừng**, không build image 15 GB: máy không chạy được detector.
+
+```powershell
+docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi
+```
+
 1. Build image nền (lâu, khoảng 15 GB):
 
    ```powershell
@@ -156,7 +181,16 @@ Mở http://localhost:8080 và đăng nhập.
 
 ### A5. Dữ liệu nuScenes mini
 
-Đăng ký tài khoản và đồng ý điều khoản tại nuscenes.org (mỗi người tự làm), tải **v1.0-mini** và giải nén, ví dụ vào `D:\Datasets\nuscenes-mini` (thư mục này chứa `samples`, `sweeps`, `v1.0-mini`).
+Đăng ký tài khoản và đồng ý điều khoản tại nuscenes.org (mỗi người tự làm), tải **v1.0-mini** và giải nén, ví dụ vào `D:\Datasets\nuscenes-mini`. Bố cục phải đúng như sau (`samples`, `sweeps`, `v1.0-mini` **nằm ngang hàng**; `maps` có cũng được, script không dùng):
+
+```text
+D:\Datasets\nuscenes-mini\
+  samples\LIDAR_TOP\...      samples\CAM_FRONT\...
+  sweeps\LIDAR_TOP\...
+  v1.0-mini\scene.json  sample.json  ...
+```
+
+Giải nén bằng tay dễ bị `samples` / `sweeps` rơi vào trong `v1.0-mini`. Script ở A6 kiểm tra bố cục trước (từ `n101c-v2.3`): sai thì in `nuScenes folder layout is wrong` kèm cách sửa (chuyển thư mục nào lên, hoặc `--root` đúng là gì). Bản `n101c-v2.2` chỉ báo `FileNotFoundError`: kiểm tra lại bố cục ở trên.
 
 ### A6. Tạo task đo
 
@@ -195,7 +229,7 @@ Mở http://localhost:8080 và đăng nhập.
 | Task đo (zip) | 25 MB |
 | Build cache của Docker khi build UI và server | chưa đo; dọn bằng `docker builder prune` sau khi build xong |
 
-Tổng khoảng 26 GB, chưa tính build cache. Nên còn trống ít nhất 40 GB trước khi bắt đầu.
+Tổng khoảng 26 GB, chưa tính build cache. Nên còn trống ít nhất 40 GB trước khi bắt đầu. Máy không có card NVIDIA không cài detector: khoảng 11 GB, nên còn trống ít nhất 25 GB.
 
 ---
 
@@ -204,7 +238,7 @@ Tổng khoảng 26 GB, chưa tính build cache. Nên còn trống ít nhất 40 
 Làm trên **job tập** (job số 0 trong `--plan`). Không đụng vào 3 job đo.
 
 1. Mở job tập. Rê chuột vào biểu tượng hình khối ở thanh trái (**Draw a cuboid**), chọn label `car`.
-2. Bật **Use 3D detector**, bấm **Auto (click)**, click vào một xe: phải ra hộp. Lần gọi đầu mất 10–25 s (từ v2.2: detector warm-up lúc khởi động, lần gọi đầu chỉ vài giây).
+2. Máy có card NVIDIA: bật **Use 3D detector**; máy không có card: **tắt** **Use 3D detector**. Bấm **Auto (click)**, click vào một xe: phải ra hộp. Có detector thì lần gọi đầu mất 10–25 s (từ v2.2: detector warm-up lúc khởi động, lần gọi đầu chỉ vài giây). Lệnh kiểm tra ở bước 5 không bắt buộc phải có lần gọi detector.
 3. Làm đủ các thao tác sau:
    - click Auto vào một xe;
    - bấm **Y** (xoay 180°);
@@ -231,7 +265,7 @@ Chuẩn bị:
 - Mở OBS Studio, quay toàn màn hình trong suốt phiên.
 - Mở file `n1-01c/study/sheet_template.csv`, lưu thành bản của bạn (ví dụ `D:\TV2_sheet.csv`) để ghi giờ.
 - Tắt các ứng dụng nặng. Không khởi động lại máy hay Docker giữa phiên.
-- Gọi detector một lần trong job tập để làm nóng.
+- Máy có card NVIDIA: gọi detector một lần trong job tập để làm nóng.
 
 Làm các job theo **đúng thứ tự** `--plan` in ra:
 
@@ -243,6 +277,8 @@ Làm các job theo **đúng thứ tự** `--plan` in ra:
    | `manual` | Chỉ dùng **Draw cuboid** thường. Không bấm Auto. |
    | `geometric` | Dùng **Auto (click)**, tắt **Use 3D detector**. Được chỉnh tay hộp sau khi đặt, được vẽ tay nếu Auto không ra được. |
    | `detector` | Dùng **Auto (click)**, bật **Use 3D detector**. Được chỉnh tay và vẽ tay như trên. |
+
+   **Máy không có card NVIDIA mà `--plan` giao cách `detector`:** không tự đổi sang cách khác. Làm các job còn lại, để trống job đó, ghi vào sheet "không có card NVIDIA" và báo trưởng nhóm.
 
    Nghỉ 5 phút giữa 2 job.
 
@@ -281,6 +317,9 @@ Gửi file zip và video OBS lên thư mục Drive của nhóm (chỉ 5 người
 | `--check` báo 0 event | `cvat_vector` đang dừng: `docker start cvat_vector`, làm lại thao tác, Save, chờ 2 phút |
 | Bật detector nhưng báo lỗi, hộp vẫn ra theo hình học | `docker ps` xem `nuclio-nuclio-n101c-centerpoint` có Up không; nếu không, `docker start nuclio nuclio-nuclio-n101c-centerpoint` |
 | Lần gọi detector đầu tiên rất lâu | Bình thường (nạp model), các lần sau khoảng 1–3 s |
+| Shift+A / Shift+T / U báo `no 3D detector in this CVAT` | Bình thường trên máy không có card NVIDIA (chế độ lõi). Máy có card: detector chưa deploy hoặc bị xoá, làm lại A4 |
+| `make_nuscenes_task.py` báo `nuScenes folder layout is wrong` hoặc `FileNotFoundError` | Sai bố cục thư mục nuScenes, xem A5; làm theo dòng `fix:` script in ra |
+| `docker run --gpus all ...` báo `could not select device driver` | Máy không có card NVIDIA hoặc Docker Desktop chưa thấy card: bỏ qua A4, dùng chế độ lõi |
 | Build UI báo hết bộ nhớ | Tăng RAM cho Docker Desktop rồi build lại |
 
 ---

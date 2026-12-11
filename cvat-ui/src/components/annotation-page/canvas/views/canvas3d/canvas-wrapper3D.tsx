@@ -38,7 +38,9 @@ import {
     OrientationVisibility, CameraAction, Canvas3d, ViewsDOM,
 } from 'cvat-canvas3d-wrapper';
 import { prefetchDetections } from 'utils/auto-cuboid-detector';
-import { currentTrackUpdate, currentReviewObjectType } from 'utils/auto-cuboid-start';
+import {
+    currentTrackUpdate, currentReviewObjectType, findAutoTrackTarget, autoTrackKeyframeDone, AutoTrackTarget,
+} from 'utils/auto-cuboid-start';
 
 import CVATTooltip from 'components/common/cvat-tooltip';
 import { EventScope } from 'cvat-logger';
@@ -692,6 +694,32 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
             message.destroy('cvat-auto-cuboid-status');
         }
         autoCuboidPending.current = false;
+        // N1-01C F-10: Auto (click) as a track: the proposal on a track becomes a keyframe of that track
+        const target = autoCuboid && !autoCuboid.batch && activeObjectType === ObjectType.TRACK ?
+            autoTrackTargetOf(state.points, autoCuboid.labelName) : null;
+        if (target) {
+            const { onUpdateAnnotations } = props;
+            jobInstance.logger.log(EventScope.debugInfo, {
+                obj_name: 'auto_cuboid_proposal',
+                obj_val: 'track_keyframe',
+                source: autoCuboid.source ?? 'geometric',
+                reason: target.reason,
+                obj_id: target.state.clientID,
+                server_id: target.state.serverID ?? null,
+                label: target.state.label?.name ?? null,
+                confidence: autoCuboid.confidence ?? null,
+                quarterTurns: autoCuboid.manualQuarterTurns ?? 0,
+                from: [...target.state.points],
+                to: target.points,
+                duration,
+                frame,
+            });
+            autoTrackKeyframeDone(target.state.clientID);
+            target.state.points = target.points;
+            if (target.state.outside) target.state.outside = false;
+            onUpdateAnnotations([target.state]);
+            return;
+        }
         const isDrawnFromScratch = !state.label;
         if (isDrawnFromScratch) {
             jobInstance.logger.log(EventScope.drawObject, {
@@ -727,6 +755,13 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
         state.zOrder = 0;
         const objectState = new cvat.classes.ObjectState(state);
         onCreateAnnotations([objectState]);
+    };
+
+    // N1-01C F-10: the track that gets an Auto (click) proposal as its keyframe (Create as: Track), null: a new track
+    const autoTrackTargetOf = (points: unknown, labelName?: string): AutoTrackTarget | null => {
+        if (!Array.isArray(points)) return null;
+        const name = labelName ?? jobInstance.labels.find((label: any) => label.id === activeLabelID)?.name ?? '';
+        return findAutoTrackTarget(points, name, annotations, frame);
     };
 
     // N1-01C: status of the auto cuboid estimation
@@ -903,6 +938,18 @@ const Canvas3DWrapperComponent = React.memo((props: Props): null => {
         if (detail.heading?.mode === 'fixed') notes.push('heading: none, yaw 0');
         if (detail.manualQuarterTurns) notes.push(`turned ${detail.manualQuarterTurns * 90}° by hand`);
         if (detail.batch?.headingFromPrevious) notes.push('heading turned to match the previous frame');
+        // N1-01C F-10: Create as Track: what Enter will do
+        if (!detail.batch && activeObjectType === ObjectType.TRACK && Array.isArray(detail.points)) {
+            const target = autoTrackTargetOf(detail.points, detail.labelName);
+            if (!target) {
+                notes.push('Enter: new track');
+            } else {
+                const id = target.state.serverID ? `#${target.state.serverID}` : `(object ${target.state.clientID})`;
+                notes.push(`Enter: keyframe of ${target.reason === 'selected' ? 'the selected ' : ''}track ` +
+                    `${target.state.label?.name ?? ''} ${id}, track size kept`);
+                if (target.oppositeHeading) notes.push('points the other way than the track, Y to turn');
+            }
+        }
         const yawDeg = typeof detail.yaw === 'number' ? ((detail.yaw * 180) / Math.PI).toFixed(1) : '?';
         const head = detail.source === 'detector' ?
             `${detail.labelName ?? 'Object'}: detector box (score ${detail.detector.score.toFixed(2)}), yaw ${yawDeg}°` :

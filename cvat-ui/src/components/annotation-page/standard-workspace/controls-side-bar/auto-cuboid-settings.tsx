@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import { Row, Col } from 'antd/lib/grid';
 import Button from 'antd/lib/button';
 import InputNumber from 'antd/lib/input-number';
+import Radio from 'antd/lib/radio';
 import Select from 'antd/lib/select';
 import Switch from 'antd/lib/switch';
 import Text from 'antd/lib/typography/Text';
@@ -17,7 +18,7 @@ import CVATTooltip from 'components/common/cvat-tooltip';
 import {
     DIMENSION_PRIOR_PROFILES, CuboidDimensions, resolvePrior, setOverride, setProfileId,
     isAdaptiveSize, setAdaptiveSize, resolveHeadingMode, setHeadingMode, getFrontAxis, setFrontAxis,
-    HeadingMode, FrontAxis,
+    HeadingMode, FrontAxis, getAutoObjectKind, setAutoObjectKind, AutoObjectKind,
 } from 'utils/auto-cuboid-priors';
 import { getDetectorSettings, setDetectorSettings } from 'utils/auto-cuboid-detector';
 
@@ -58,6 +59,7 @@ function AutoCuboidSettings(props: Props): JSX.Element {
     const detector = getDetectorSettings();
     const heading = labelName ? resolveHeadingMode(labelName) : null;
     const frontAxis = getFrontAxis();
+    const autoAs = getAutoObjectKind();
 
     const onChangeDimension = (key: keyof CuboidDimensions, value: number | string | null): void => {
         if (!labelName || !prior || value === null || !Number.isFinite(+value) || +value <= 0) return;
@@ -221,6 +223,31 @@ function AutoCuboidSettings(props: Props): JSX.Element {
                             checked={detector.enabled}
                             onChange={(value: boolean) => { setDetectorSettings({ enabled: value }); refresh(); }}
                         />
+                    </Col>
+                </Row>
+            </CVATTooltip>
+            <CVATTooltip
+                title={'What Auto (click) creates. Shape: a cuboid on this frame. Track: a new track, or a new ' +
+                    'keyframe of the track the proposal lies on (same class, boxes overlapping). For a track ' +
+                    'whose box is away from its object on this frame, select the track first, then Auto (click).'}
+            >
+                <Row justify='space-between' align='middle'>
+                    <Col span={8}>
+                        <Text className='cvat-text-color'>Create as</Text>
+                    </Col>
+                    <Col span={16}>
+                        <Radio.Group
+                            size='small'
+                            className='cvat-auto-cuboid-object-kind'
+                            optionType='button'
+                            buttonStyle='solid'
+                            style={{ width: '100%', display: 'flex' }}
+                            value={autoAs}
+                            onChange={(event) => { setAutoObjectKind(event.target.value as AutoObjectKind); refresh(); }}
+                        >
+                            <Radio.Button value='shape' style={{ flex: 1, textAlign: 'center' }}>Shape</Radio.Button>
+                            <Radio.Button value='track' style={{ flex: 1, textAlign: 'center' }}>Track</Radio.Button>
+                        </Radio.Group>
                     </Col>
                 </Row>
             </CVATTooltip>

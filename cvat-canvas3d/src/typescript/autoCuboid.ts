@@ -1520,3 +1520,68 @@ export function associateTracks(
         updates, unmatched, used, predicted,
     };
 }
+
+// N1-01C F-10: Auto (click) as a track. The accepted proposal becomes a keyframe of the track it lies on, else a new
+// track. A track matches when it has the same class and its box on this frame overlaps the proposal in bird's-eye view
+// (IoU >= minIoU) or its center is within maxDistance of the proposal center; the best IoU wins, then the nearest.
+// Without a detector there is no estimate of the sensor motion, so a track whose box drifted away from its object
+// does not match: the annotator selects that track before the click (the selected track is used without matching).
+
+export interface ProposalTrack {
+    id: number;
+    // CVAT cuboid points of the track on this frame [x, y, z, rx, ry, rz, l, w, h, ...]
+    points: ArrayLike<number>;
+    className: string;
+}
+
+export interface ProposalTrackMatchOptions {
+    minIoU: number;
+    maxDistance: number;
+}
+
+export const DEFAULT_PROPOSAL_TRACK_MATCH: ProposalTrackMatchOptions = { minIoU: 0.1, maxDistance: 1.5 };
+
+export interface ProposalTrackMatch {
+    id: number;
+    iou: number;
+    distance: number;
+}
+
+export function matchProposalToTrack(
+    proposal: ArrayLike<number>, className: string, tracks: ProposalTrack[],
+    options: Partial<ProposalTrackMatchOptions> = {},
+): ProposalTrackMatch | null {
+    const opts = { ...DEFAULT_PROPOSAL_TRACK_MATCH, ...options };
+    const box = {
+        x: proposal[0], y: proposal[1], yaw: proposal[5], l: proposal[6], w: proposal[7],
+    };
+    let best: ProposalTrackMatch | null = null;
+    for (const track of tracks) {
+        if (!sameClass(className, track.className)) continue;
+        const p = track.points;
+        const iou = bevIoU(box, {
+            x: p[0], y: p[1], yaw: p[5], l: p[6], w: p[7],
+        });
+        const distance = Math.hypot(p[0] - box.x, p[1] - box.y);
+        if (iou < opts.minIoU && distance > opts.maxDistance) continue;
+        if (!best || iou > best.iou + 1e-9 || (Math.abs(iou - best.iou) <= 1e-9 && distance < best.distance)) {
+            best = { id: track.id, iou, distance };
+        }
+    }
+    return best;
+}
+
+// keyframe of a track from an accepted proposal: position and heading of the proposal, size (and the other values)
+// of the track; the bottom of the box stays where the proposal put it. oppositeHeading: the proposal points the other
+// way than the track (more than 90°), a hint for the annotator (Y turns the proposal), nothing is turned here.
+export function trackKeyframeFromProposal(
+    proposal: ArrayLike<number>, track: ArrayLike<number>,
+): { points: number[]; oppositeHeading: boolean } {
+    const points = Array.from(track);
+    const height = track[8];
+    points[0] = proposal[0];
+    points[1] = proposal[1];
+    points[2] = proposal[2] - proposal[8] / 2 + height / 2;
+    points[5] = proposal[5];
+    return { points, oppositeHeading: angularDistance(proposal[5], track[5], 2 * Math.PI) > Math.PI / 2 };
+}

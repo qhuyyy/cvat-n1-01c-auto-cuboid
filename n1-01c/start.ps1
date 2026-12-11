@@ -28,8 +28,12 @@ $names = @(docker ps -a --format '{{.Names}}')
 $wanted = @('traefik') + ($names | Where-Object { $_ -like 'cvat_*' }) + @('nuclio', 'nuclio-local-storage-reader', $detector)
 if ($All) { $wanted += $names | Where-Object { $_ -like 'nuclio-nuclio-*' } }
 $wanted = $wanted | Where-Object { $names -contains $_ } | Select-Object -Unique
-$missing = @('traefik', 'cvat_server', 'cvat_ui', 'nuclio', $detector) | Where-Object { $names -notcontains $_ }
+$missing = @('traefik', 'cvat_server', 'cvat_ui', 'nuclio') | Where-Object { $names -notcontains $_ }
 if ($missing) { Write-Warning ("not found (deploy them first, see n1-01c/README.md): " + ($missing -join ', ')) }
+# no detector: normal on a machine without an NVIDIA GPU (core mode: Auto click with the geometric estimate)
+if ($names -notcontains $detector) {
+    Write-Step "no 3D detector deployed: core mode only (Review / Snap need it; normal without an NVIDIA GPU)"
+}
 
 $running = @(docker ps --format '{{.Names}}')
 $toStart = $wanted | Where-Object { $running -notcontains $_ }

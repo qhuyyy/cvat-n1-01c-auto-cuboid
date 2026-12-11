@@ -18,7 +18,7 @@ import {
     Label, ObjectType, ShapeType, LabelType,
 } from 'cvat-core-wrapper';
 import openCVWrapper from 'utils/opencv-wrapper/opencv-wrapper';
-import { startAutoCuboid, startDetectionReview } from 'utils/auto-cuboid-start';
+import { startAutoCuboid, startDetectionReview, autoObjectType } from 'utils/auto-cuboid-start';
 import { getCVATStore } from 'cvat-store';
 
 interface OwnProps {
@@ -235,7 +235,8 @@ class DrawShapePopoverContainer extends React.PureComponent<Props, State> {
         }
 
         startAutoCuboid(canvasInstance, selectedLabel.name, jobInstance);
-        onDrawStart(shapeType, selectedLabel.id, ObjectType.SHAPE);
+        // N1-01C F-10: shapes or tracks, as chosen in the popover
+        onDrawStart(shapeType, selectedLabel.id, autoObjectType());
     };
 
     private onChangeRectDrawingMethod = (event: RadioChangeEvent): void => {

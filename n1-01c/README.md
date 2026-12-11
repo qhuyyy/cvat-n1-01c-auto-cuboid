@@ -1,15 +1,26 @@
 # N1-01C: Auto cuboid 3D cho CVAT (click vào vật thể → cuboid)
 
-Bản fork của CVAT 2.83.0, phiên bản tool hiện tại **`n101c-v2.2`** (nhánh `feature/n1-01c-auto-cuboid-283`). Thêm cho **3D workspace**:
+Bản fork của CVAT 2.83.0, phiên bản tool hiện tại **`n101c-v2.3`** (nhánh `feature/n1-01c-auto-cuboid-283`). Thêm vào **3D workspace** của CVAT các cách tạo cuboid nhanh hơn vẽ tay. Hộp đề xuất lấy từ một trong hai nguồn:
 
-- **Auto cuboid (click object):** click vào đám điểm của một vật thể, CVAT đề xuất cuboid theo kích thước chuẩn của class, căn theo hướng (yaw) và vị trí của đám điểm, kèm mức tin cậy high / medium / low. Người dùng chấp nhận (Enter / double-click) hoặc huỷ (Esc). **Không có gì được lưu trước khi bấm Save.**
-- **3D detector (tuỳ chọn):** dùng model CenterPoint (train trên nuScenes) chạy như một nuclio function; click chọn hộp detector, label tự đổi theo class detector nếu job có label đó.
-- **Quy ước hướng:** chọn heading theo class (Front / back, Axis only, None), trục đầu xe (Front axis), xoay tay bằng Y / Shift+Y.
-- **Tô màu point cloud** theo độ cao (z) hoặc khoảng cách tới cảm biến (chỉ hiển thị, không đổi dữ liệu).
-- **Phím A:** bật / tắt chế độ auto cuboid như phím N của Draw cuboid.
-- **Review detections (Shift+A):** detector đề xuất lần lượt mọi hộp trong frame (score ≥ 0,4 với car / truck, ≥ 0,5 với class khác, trong 30 m, chưa có cuboid), gần trước xa sau; Enter nhận và sang hộp tiếp, Esc bỏ qua, Shift+Esc quay lại hộp vừa bỏ qua. Có thể thêm một lần các hộp score ≥ 0,8 sau khi xác nhận. Hộp car / truck / bus lấy hướng (đầu / đuôi) theo cuboid của frame trước.
-- **Review tracks (Shift+T):** như Review detections nhưng cho track: trước hết mỗi track của frame (chưa có keyframe ở đây) được đề xuất hộp detector của vật đó làm keyframe mới (giữ kích thước của track), rồi các hộp mới được tạo thành track. Xem mục 4.6.
-- **Snap to detector (U):** chọn một cuboid rồi bấm U, hộp detector trên vật đó hiện ra (nét đứt) để thay; Enter thay (Ctrl+Z hoàn tác), Esc giữ nguyên.
+- **Ước lượng hình học:** từ đám điểm quanh chỗ click (kích thước chuẩn của class, hướng và vị trí theo đám điểm, kèm mức tin cậy high / medium / low). Chạy ngay trong trình duyệt, **máy nào cũng dùng được**.
+- **3D detector:** model CenterPoint (train trên nuScenes), chạy như một nuclio function trên **card NVIDIA** (mục 5). Máy không có card bỏ qua mục 5; các tính năng cần detector chỉ báo `no 3D detector in this CVAT`.
+
+Mọi hộp chỉ là **đề xuất**: phải bấm Enter để nhận, và **không có gì được lưu trước khi bấm Save**.
+
+### Tính năng
+
+| Muốn làm gì | Thao tác | Hộp lấy từ | Máy có GPU | Máy không GPU | Mục |
+|---|---|---|:---:|:---:|---|
+| **1 vật → cuboid** | *Create as: Shape*, phím **A**, click vào vật, **Enter** | Hình học. Bật *Use 3D detector*: hộp detector, label theo class detector | ✅ | ✅ chỉ hình học | 4.1 |
+| **1 vật → track**, hoặc keyframe mới cho track của vật đó | *Create as: Track*, phím **A**, click vào vật, **Enter**. Đề xuất nằm trên hộp của một track cùng class → keyframe cho track đó; không → track mới | Như trên; kích thước giữ theo track | ✅ | ✅ chỉ hình học | 4.1 |
+| Chỉnh đề xuất trước khi nhận | **Y** xoay 180°, **Shift+Y** xoay 90°, click chỗ khác để ước lượng lại, **Esc** huỷ | | ✅ | ✅ | 4.1 |
+| **Cả frame → cuboid**: duyệt mọi hộp detector | **Shift+A**: Enter nhận, Esc bỏ qua từng hộp | Detector | ✅ | ❌ | 4.5 |
+| **Mọi track sang frame này**, hộp mới thành track | **Shift+T** | Detector | ✅ | ❌ | 4.6 |
+| **Sửa 1 cuboid đã có** theo detector | Chọn cuboid, **U**, Enter thay | Detector | ✅ | ❌ | 4.7 |
+| Kích thước chuẩn, hướng theo class, trục đầu xe | Popover Draw cuboid | | ✅ | ✅ | 4.2 |
+| Tô màu point cloud theo độ cao / khoảng cách | Appearance → Point color | | ✅ | ✅ | 4.3 |
+
+Cách dùng gợi ý: máy không có GPU dùng phím **A** cho từng vật (shape hoặc track); máy có GPU dùng **Shift+A** / **Shift+T** cho cả frame, **A** cho vật detector bỏ sót, **U** để sửa hộp lệch.
 
 Backend CVAT **không bị sửa**; toàn bộ thay đổi nằm ở UI (`cvat-ui`, `cvat-canvas3d`). Báo cáo kỹ thuật và kết quả đo: [N1-01C_FINAL_REPORT.md](N1-01C_FINAL_REPORT.md).
 
@@ -25,8 +36,10 @@ Backend CVAT **không bị sửa**; toàn bộ thay đổi nằm ở UI (`cvat-u
 | Git | Có | |
 | Node.js ≥ 23.6 | Chỉ để chạy test thuật toán | Node chạy trực tiếp file `.ts` |
 | Python 3 + `numpy` | Chỉ để tạo task từ nuScenes | |
-| GPU NVIDIA + driver, `nuctl` 1.16.3 | Chỉ cho detector | Function giữ ~1.2 GB VRAM |
+| GPU NVIDIA + driver, `nuctl` 1.16.3 | Chỉ cho detector | Function giữ ~1.2 GB VRAM. Không chạy bằng CPU; máy không có card dùng chế độ lõi (xem dưới bảng) |
 | nuScenes v1.0-mini | Chỉ để có dữ liệu thật | Tải tại nuscenes.org (cần đăng ký) |
+
+**Máy không có card NVIDIA** (chỉ Intel / AMD; xem bằng `Get-CimInstance Win32_VideoController | Select-Object Name`): cài mục 2 và 3, **bỏ qua mục 5**. Chế độ lõi dùng được: vẽ cuboid, **Auto (click)** bằng ước lượng hình học (phím A, Y, Enter, Esc), mọi tuỳ chọn ở 4.2 trừ *Use 3D detector*. Không dùng được: Review: Shape (Shift+A), Review: Track (Shift+T), Snap (U); bấm vào thì báo `no 3D detector in this CVAT`. Dung lượng khoảng 11 GB thay vì 26 GB.
 
 ---
 
@@ -37,10 +50,10 @@ Backend CVAT **không bị sửa**; toàn bộ thay đổi nằm ở UI (`cvat-u
 ```powershell
 git clone https://github.com/qhuyyy/cvat-n1-01c-auto-cuboid.git
 cd cvat-n1-01c-auto-cuboid
-git checkout n101c-v2.2
+git checkout n101c-v2.3
 ```
 
-`git describe --tags` phải in `n101c-v2.2`.
+`git describe --tags` phải in `n101c-v2.3`.
 
 Build image server và UI từ mã nguồn (5–15 phút, UI build bằng webpack khá nặng):
 
@@ -64,11 +77,11 @@ docker exec -it cvat_server bash -ic "python3 ~/manage.py createsuperuser"
 
 Mở http://localhost:8080 và đăng nhập. Kiểm tra đúng UI: mở một job 3D, rê chuột vào **Draw a cuboid** ở thanh trái, popover phải có **Auto (click)**, **Review: Shape** và **Review: Track**.
 
-### 2.2 Cập nhật từ bản cũ (v2.0, v2.1, study-v1.x)
+### 2.2 Cập nhật từ bản cũ (v2.0–v2.2, study-v1.x)
 
 ```powershell
 git fetch origin --tags
-git checkout n101c-v2.2
+git checkout n101c-v2.3
 ```
 
 1. **UI** (đổi ở mọi bản), dữ liệu CVAT giữ nguyên:
@@ -92,7 +105,7 @@ Muốn rollback UI: trước khi build, gắn tag dự phòng (`docker tag cvat/
 powershell -ExecutionPolicy Bypass -File n1-01c\start.ps1
 ```
 
-Script chỉ `docker start` các container đã có (traefik, CVAT, nuclio, detector), không tạo lại hay đổi phiên bản; chờ CVAT trả lời và detector warm-up xong rồi in `READY`. `-All` bật cả các function nuclio khác (SAM, YOLO).
+Script chỉ `docker start` các container đã có (traefik, CVAT, nuclio, detector), không tạo lại hay đổi phiên bản; chờ CVAT trả lời và detector warm-up xong rồi in `READY`. Máy chưa cài detector: in thêm `no 3D detector deployed: core mode only`, bình thường với máy không có card NVIDIA. `-All` bật cả các function nuclio khác (SAM, YOLO).
 
 ---
 
@@ -110,6 +123,7 @@ Cách nhanh nhất để thử: tạo task 3D với file `test-data/synthetic/n1
 python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out ../data/nuscenes_task_s10_6cam --per-scene 10 --sweeps 10 --intensity --cameras all --zip-name n101c_nuscenes_mini_s10_6cam_task.zip
 ```
 
+- `--root` là thư mục chứa `samples`, `sweeps` và `v1.0-mini` **ngang hàng**. Script kiểm tra bố cục trước; sai (hay gặp: giải nén làm `samples` / `sweeps` rơi vào trong `v1.0-mini`, hoặc `--root` trỏ thẳng vào `v1.0-mini`) thì dừng với `nuScenes folder layout is wrong` và in cách sửa.
 - Mỗi scene lấy 10 frame; PCD ghép 10 sweep và giữ intensity (detector cần dữ liệu này); kèm ảnh 6 camera làm related images.
 - Khi tạo task, đặt **Segment size = 10** để mỗi job là một scene, và **Chunk size = 1** (Advanced configuration). Với chunk mặc định, cả job nằm trong một chunk: job 10 frame (10 sweep, 6 camera) là một chunk 48 MB, server gửi mất ~9 s, nên mở job mất ~15 s trước khi thấy frame đầu. Chunk size chỉ đặt được lúc tạo task.
 - Scene thuộc tập *mini_val* (scene-0103, scene-0916) là scene detector chưa thấy khi train, nên dùng chúng để đánh giá.
@@ -139,6 +153,14 @@ python n1-01c/tools/make_nuscenes_task.py --root D:/Datasets/nuscenes-mini --out
 
 6. Chỉnh tiếp trong 3 side view như cuboid thường nếu cần, rồi **Save** (Ctrl+S).
 
+**Tạo track thay vì shape:** trong popover chọn **Create as: Track** (lựa chọn được nhớ trong trình duyệt), rồi dùng phím **A** như trên.
+
+- Frame đầu tiên của vật: click vào vật, **Enter** → track mới (keyframe ở frame này).
+- Sang frame khác: phím **A**, click vào vật. Nếu đề xuất nằm trên hộp của một track cùng class (hai hộp chồng nhau nhìn từ trên xuống, hoặc tâm cách nhau ≤ 1,5 m), dòng trạng thái ghi `Enter: keyframe of track car #12, track size kept` và **Enter** ghi keyframe mới cho track đó: vị trí và hướng lấy từ đề xuất, kích thước giữ theo track. Không có track nào như vậy: dòng trạng thái ghi `Enter: new track`.
+- Hộp của track đã lệch khỏi vật (xe thu chạy nên toạ độ point cloud đổi giữa các frame): **chọn track đó trước** (click vào hộp hoặc trong danh sách bên phải), rồi mới bấm **A** và click vào vật; dòng trạng thái ghi `keyframe of the selected track`. Chỉ áp dụng cho lần nhận đầu tiên sau khi chọn.
+- Đề xuất quay ngược hướng track (lệch > 90°): dòng trạng thái thêm `points the other way than the track, Y to turn`. Bấm **Y** trước khi Enter nếu cần.
+- Track không bị khoá (lock) hay ẩn mới được nhận keyframe. Ctrl+Z hoàn tác như mọi chỉnh sửa track. Không cần detector.
+
 Mức tin cậy **low** nghĩa là hộp cần kiểm tra kỹ (ít điểm, bị che, yaw không chắc). Không nên bỏ qua bước kiểm tra với mức medium trên dữ liệu khác nuScenes.
 
 ### 4.2 Các tuỳ chọn trong popover
@@ -146,8 +168,9 @@ Mức tin cậy **low** nghĩa là hộp cần kiểm tra kỹ (ít điểm, b�
 | Tuỳ chọn | Ý nghĩa |
 |---|---|
 | **Profile** | Bộ kích thước chuẩn. Mặc định `nuScenes v1.0-mini (measured)` |
+| **Create as** | *Shape*: Auto (click) tạo cuboid của frame này. *Track*: tạo track mới, hoặc keyframe cho track nằm dưới đề xuất (xem 4.1) |
 | **Adapt size to points** | Nới kích thước theo đám điểm quan sát được, giới hạn trong khoảng p5–p95 của profile |
-| **Use 3D detector** | Dùng hộp của detector khi click (cần mục 5). Không có hộp ở chỗ click → quay về ước lượng hình học |
+| **Use 3D detector** | Dùng hộp của detector khi click (cần mục 5). Không có hộp ở chỗ click, hoặc CVAT không có detector → quay về ước lượng hình học (dòng trạng thái ghi `detector unavailable, geometric estimate`) |
 | **Heading** | Theo class: *Front / back* (có đầu xe), *Axis only* (chỉ trục, ví dụ barrier), *None (yaw 0)* (ví dụ traffic cone) |
 | **Front axis** | Trục cục bộ của cuboid chỉ về đầu vật thể: +X (đỏ, mặc định), +Y (xanh lá), −X, −Y. Đặt theo guideline của dự án |
 | **Review: Shape** | Nút dưới Auto (click), phím Shift+A: duyệt lần lượt mọi hộp detector của frame, hộp nhận là shape. Xem mục 4.5 |
@@ -167,7 +190,7 @@ Phím **A** có tên *Auto cuboid mode*, phím **Shift+A** có tên *Review dete
 
 ### 4.5 Review detections (Shift+A): duyệt mọi hộp detector của frame
 
-Cần 3D detector (mục 5); không cần bật *Use 3D detector*.
+Cần 3D detector (mục 5); không cần bật *Use 3D detector*. CVAT không có detector (máy không có card NVIDIA): báo `no 3D detector in this CVAT`, không làm gì.
 
 1. Bấm **Shift+A** (hoặc nút **Review: Shape** trong popover Draw cuboid). Detector chạy một lần trên frame (thường đã chạy sẵn, xem *Chạy trước*). Sau khi đổi frame, một lần bấm là đủ (chế độ review của frame cũ tự kết thúc).
 2. Các hộp được giữ lại: score ≥ 0,4 với car và truck, ≥ 0,5 với class khác (đo trên nuScenes: thêm 1,2 điểm % vật thể có hộp, đổi lại thêm 0,65 hộp sai / frame, xem `policy_minival_s10.md`), tâm cách cảm biến ≤ 30 m, class có label tương ứng trong job, và chưa có cuboid nào trên vật đó (tâm hộp nằm trong một cuboid có sẵn + 0,5 m, hoặc cách tâm cuboid có sẵn ≤ 1 m). Thông báo ghi số hộp bị loại theo từng lý do.
@@ -186,7 +209,7 @@ Dòng trạng thái ở đầu màn hình: `Review 3/24 · car 0.80 · 21.7 m ·
 
 ### 4.6 Review tracks (Shift+T): keyframe cho track từ detector
 
-Cần 3D detector (mục 5). Track là track CVAT bình thường (keyframe + nội suy); detector chỉ đề xuất vị trí và hướng cho keyframe, kích thước giữ theo track.
+Cần 3D detector (mục 5; không có thì báo `no 3D detector in this CVAT`). Track là track CVAT bình thường (keyframe + nội suy); detector chỉ đề xuất vị trí và hướng cho keyframe, kích thước giữ theo track.
 
 1. Bấm **Shift+T** (hoặc nút **Review: Track**). Với mỗi track cuboid của frame chưa có keyframe ở đây (đang hiện, không khoá): CVAT dời hộp của track ở frame trước theo chuyển động của xe thu (ước lượng từ hộp detector của hai frame) và theo vận tốc của vật (từ hai frame trước), rồi ghép với hộp detector gần nhất (tâm cách ≤ 2 m hoặc IoU ≥ 0,1; score ≥ 0,4 với car / truck, ≥ 0,5 với class khác; ghép một-một, cùng class trước).
 2. Track được chọn và hộp đề xuất hiện ra: `Track 1/16 · car #12 · box 0.4 m from the prediction · 4.62 x 1.93 x 1.69 m   —   Enter keyframe · Esc skip · Y turn`. **Enter** ghi keyframe mới ở frame này, **Esc** bỏ qua track đó, **Y** xoay 180°.
@@ -197,13 +220,21 @@ Cần 3D detector (mục 5). Track là track CVAT bình thường (keyframe + n�
 
 ### 4.7 Snap to detector (U): thay cuboid đang chọn bằng hộp detector
 
-Cần 3D detector (mục 5). Ở chế độ con trỏ, chọn một cuboid rồi bấm **U**. Detector chạy trên frame (hoặc dùng kết quả đã chạy trước); hộp detector có score ≥ 0,3 chồng lên cuboid (IoU ≥ 0,1 hoặc chứa tâm cuboid), cùng class được ưu tiên, hiện ra bằng nét đứt. Cuboid **chưa bị đổi** cho tới khi bấm **Enter** (thay, hoàn tác bằng Ctrl+Z); **Esc** giữ nguyên; **Y / Shift+Y** xoay. Bỏ chọn, đổi frame, sửa cuboid hoặc bắt đầu vẽ cũng huỷ đề xuất. Không có hộp detector trên vật thì báo và giữ nguyên cuboid.
+Cần 3D detector (mục 5; không có thì báo `no 3D detector in this CVAT`). Ở chế độ con trỏ, chọn một cuboid rồi bấm **U**. Detector chạy trên frame (hoặc dùng kết quả đã chạy trước); hộp detector có score ≥ 0,3 chồng lên cuboid (IoU ≥ 0,1 hoặc chứa tâm cuboid), cùng class được ưu tiên, hiện ra bằng nét đứt. Cuboid **chưa bị đổi** cho tới khi bấm **Enter** (thay, hoàn tác bằng Ctrl+Z); **Esc** giữ nguyên; **Y / Shift+Y** xoay. Bỏ chọn, đổi frame, sửa cuboid hoặc bắt đầu vẽ cũng huỷ đề xuất. Không có hộp detector trên vật thì báo và giữ nguyên cuboid.
 
 Dùng khi nào: cuboid vẽ tay hoặc vẽ bằng click không có detector. Đo trên nuScenes (`compare_minival_s10.md`): hộp vẽ tay thô (mô phỏng) có IoU ≥ 0,5 ở 65%, sau U 86%; 5% trường hợp U làm hộp kém đi hơn 0,1 IoU, nên mới cần Enter / Esc.
 
 ## 5. (Tuỳ chọn) Cài 3D detector CenterPoint
 
-Cần GPU NVIDIA và `nuctl` 1.16.3. Trên Windows chạy `nuctl` trong WSL.
+Cần GPU NVIDIA và `nuctl` 1.16.3. Trên Windows chạy `nuctl` trong WSL. **Không chạy được bằng CPU**: nhánh `cpu` trong `main.py` có, nhưng image dùng mmcv mà phép sparse convolution chỉ có bản CUDA (chạy thử không GPU, 11/12/2026: model nạp được, lần chạy đầu báo `get_indice_pairs is not implemented on CPU`). Máy không có card NVIDIA dùng chế độ lõi (vẽ tay, Auto click bằng hình học); Review: Shape / Track, phím U và *Use 3D detector* báo "no 3D detector" thay vì chạy.
+
+0. Kiểm tra máy trước khi build image khoảng 15 GB, phải in ra tên card:
+
+   ```powershell
+   docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi
+   ```
+
+   Lỗi (không có driver NVIDIA, `could not select device driver` …) thì dừng ở đây. Xem card của máy: `Get-CimInstance Win32_VideoController | Select-Object Name`.
 
 1. CVAT phải chạy kèm nuclio (lệnh `up -d` ở mục 2.1 đã gồm file `docker-compose.serverless.yml`).
 
@@ -240,7 +271,7 @@ Ghi chú:
 node n1-01c/tests/test_auto_cuboid.mjs
 ```
 
-Chạy 21 nhóm test (23 trường hợp) thuật toán trên dữ liệu synthetic, không cần CVAT (test 18 là chọn hộp cho review detections, test 19 là ghép hộp detector với cuboid cho U, test 20 là ước lượng chuyển động từ hộp detector, test 21 là lấy hướng theo frame trước); kết quả ghi vào `n1-01c/results/synthetic_eval.*`.
+Chạy 23 nhóm test (25 trường hợp) thuật toán trên dữ liệu synthetic, không cần CVAT (test 18 là chọn hộp cho review detections, test 19 là ghép hộp detector với cuboid cho U, test 20 là ước lượng chuyển động từ hộp detector, test 21 là lấy hướng theo frame trước, test 22 là cập nhật track từ detector, test 23 là ghép đề xuất Auto (click) với track); kết quả ghi vào `n1-01c/results/synthetic_eval.*`.
 
 Đánh giá trên nuScenes (cần dữ liệu đã chuyển đổi):
 

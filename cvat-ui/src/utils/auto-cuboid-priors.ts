@@ -102,6 +102,8 @@ export function canonicalClassName(labelName: string): string {
 const STORAGE_KEY = 'cvat.n101c.autoCuboid';
 
 export type HeadingMode = 'directed' | 'axis' | 'fixed';
+// N1-01C F-10: Auto (click) creates shapes, or tracks (a keyframe of the track under the click, else a new track)
+export type AutoObjectKind = 'shape' | 'track';
 export type FrontAxis = 0 | 1 | 2 | 3; // quarter turns from +x: +x (red), +y (green), -x, -y
 
 interface StoredSettings {
@@ -110,6 +112,8 @@ interface StoredSettings {
     overrides: Record<string, CuboidDimensions>; // key: canonical class name
     headingModes: Record<string, HeadingMode>; // key: canonical class name, only the changed ones
     frontAxis: FrontAxis;
+    // N1-01C F-10: what Auto (click) creates
+    autoAs: AutoObjectKind;
 }
 
 function readSettings(): StoredSettings {
@@ -121,10 +125,11 @@ function readSettings(): StoredSettings {
             overrides: parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {},
             headingModes: parsed.headingModes && typeof parsed.headingModes === 'object' ? parsed.headingModes : {},
             frontAxis: [0, 1, 2, 3].includes(parsed.frontAxis) ? parsed.frontAxis : 0,
+            autoAs: parsed.autoAs === 'track' ? 'track' : 'shape',
         };
     } catch {
         return {
-            profileId: DEFAULT_PROFILE_ID, adaptive: false, overrides: {}, headingModes: {}, frontAxis: 0,
+            profileId: DEFAULT_PROFILE_ID, adaptive: false, overrides: {}, headingModes: {}, frontAxis: 0, autoAs: 'shape',
         };
     }
 }
@@ -226,6 +231,14 @@ export function getFrontAxis(): FrontAxis {
 
 export function setFrontAxis(frontAxis: FrontAxis): void {
     writeSettings({ ...readSettings(), frontAxis });
+}
+
+export function getAutoObjectKind(): AutoObjectKind {
+    return readSettings().autoAs;
+}
+
+export function setAutoObjectKind(autoAs: AutoObjectKind): void {
+    writeSettings({ ...readSettings(), autoAs });
 }
 
 // N1-01C: label of the job matching a detector class (same canonical class name, e.g. "bus" or "vehicle.bus"),

@@ -36,6 +36,7 @@ Usage:
 import argparse
 import json
 import os
+import sys
 import zipfile
 from collections import defaultdict
 
@@ -45,6 +46,37 @@ import numpy as np
 STUDY_FRAMES = "scene-0103:6,scene-0655:8,scene-0757:6,scene-0916:3"
 
 CAMERAS_ALL = ["CAM_FRONT_LEFT", "CAM_FRONT", "CAM_FRONT_RIGHT", "CAM_BACK_LEFT", "CAM_BACK", "CAM_BACK_RIGHT"]
+
+
+def check_layout(root, version, sweeps):
+    """Stops with a clear message when the nuScenes folders are not where the script reads them:
+    <root>/<version>/*.json, <root>/samples, and <root>/sweeps when --sweeps > 1 (maps are not used)."""
+    root = os.path.abspath(root)
+    problems, hints = [], []
+    if not os.path.isdir(root):
+        problems.append(f"--root does not exist: {root}")
+    else:
+        meta = os.path.join(root, version)
+        if not os.path.isfile(os.path.join(meta, "scene.json")):
+            problems.append(f"missing {os.path.join(meta, 'scene.json')}")
+            if os.path.isfile(os.path.join(root, "scene.json")):
+                hints.append(f"--root points at the {version} folder itself: use its parent, "
+                             f"--root {os.path.dirname(root)}")
+            nested = [d for d in os.listdir(root) if os.path.isfile(os.path.join(root, d, version, "scene.json"))]
+            if nested:
+                hints.append(f"the data is one level deeper: --root {os.path.join(root, nested[0])}")
+        needed = ["samples"] + (["sweeps"] if sweeps > 1 else [])
+        for folder in needed:
+            if not os.path.isdir(os.path.join(root, folder)):
+                problems.append(f"missing folder {os.path.join(root, folder)}")
+                if os.path.isdir(os.path.join(meta, folder)):
+                    hints.append(f"'{folder}' is inside {meta}: move it up next to {version} "
+                                 f"(the archive was unpacked into the {version} folder)")
+    if problems:
+        layout = (f"expected layout:\n  {root}\\{version}\\scene.json (and the other .json files)\n"
+                  f"  {root}\\samples\\LIDAR_TOP\\...\n  {root}\\sweeps\\LIDAR_TOP\\... (needed for --sweeps > 1)")
+        sys.exit("nuScenes folder layout is wrong:\n  - " + "\n  - ".join(problems) +
+                 ("\nfix:\n  - " + "\n  - ".join(hints) if hints else "") + "\n" + layout)
 
 
 def load(root, version, name):
@@ -120,6 +152,7 @@ def main():
         args.only = STUDY_FRAMES
         if args.zip_name == "n101c_nuscenes_mini_task.zip":
             args.zip_name = "n101c_study_task.zip"
+    check_layout(args.root, args.version, args.sweeps)
     only = defaultdict(set)
     for item in filter(None, args.only.split(",")):
         scene_name, index = item.split(":")

@@ -13,7 +13,7 @@ import Checkbox from 'antd/lib/checkbox';
 import {
     Canvas3d, AutoCuboidBatchItem, selectBatchDetections, DEFAULT_BATCH_SELECTION, matchDetectionToCuboid,
     proposeFromDetection, applyHeadingConvention, estimateFrameMotion, alignHeadingsToPrevious,
-    HEADING_FROM_PREVIOUS_CLASSES, associateTracks, applyFrameMotion,
+    HEADING_FROM_PREVIOUS_CLASSES, associateTracks, applyFrameMotion, matchProposalToTrack, trackKeyframeFromProposal,
 } from 'cvat-canvas3d-wrapper';
 import type {
     AutoCuboidDetection, FrameMotion, TrackOnPreviousFrame, TrackUpdate,
@@ -26,9 +26,11 @@ import {
 import { EventScope } from 'cvat-logger';
 import {
     resolvePrior, isAdaptiveSize, resolveHeadingMode, getFrontAxis, findLabelForClass, canonicalClassName,
+    getAutoObjectKind,
 } from 'utils/auto-cuboid-priors';
 import {
     getDetectorSettings, getFrameDetections, prefetchDetections, DETECTOR_THRESHOLD,
+    isDetectorDeployed, noDetectorText,
 } from 'utils/auto-cuboid-detector';
 
 // size, settings and heading convention of a label (the auto cuboid settings of this browser)
@@ -50,10 +52,71 @@ export function autoCuboidLabelConfig(labelName: string): {
     };
 }
 
+// N1-01C F-10: Auto (click) as a track. The track selected when Auto (click) starts gets the next accepted proposal
+// as its keyframe (this frame only); without one, the track under the proposal (same class, boxes overlapping), else
+// a new track.
+let selectedTrack: { clientID: number; frame: number } | null = null;
+
+export function autoObjectType(): ObjectType {
+    return getAutoObjectKind() === 'track' ? ObjectType.TRACK : ObjectType.SHAPE;
+}
+
+const isEditableTrack = (state: any): boolean => state.objectType === ObjectType.TRACK &&
+    state.shapeType === ShapeType.CUBOID && Array.isArray(state.points) && !state.lock && !state.hidden;
+
+function rememberSelectedTrack(): void {
+    selectedTrack = null;
+    if (getAutoObjectKind() !== 'track') return;
+    const { annotation } = getCVATStore().getState();
+    const id = annotation.annotations.activatedStateID;
+    const state = annotation.annotations.states.find((item: any) => item.clientID === id);
+    if (state && isEditableTrack(state)) selectedTrack = { clientID: id, frame: annotation.player.frame.number };
+}
+
+export interface AutoTrackTarget {
+    state: any;
+    // selected: the track selected before the click; overlap: the track box under the proposal
+    reason: 'selected' | 'overlap';
+    points: number[];
+    oppositeHeading: boolean;
+}
+
+// the track that gets the proposal (points: CVAT cuboid points) as its keyframe, null: the proposal is a new track
+export function findAutoTrackTarget(
+    proposal: ArrayLike<number>, labelName: string, states: any[], frame: number,
+): AutoTrackTarget | null {
+    const target = (state: any, reason: AutoTrackTarget['reason']): AutoTrackTarget => ({
+        state, reason, ...trackKeyframeFromProposal(proposal, state.points),
+    });
+    if (selectedTrack && selectedTrack.frame === frame) {
+        const { clientID } = selectedTrack;
+        const state = states.find((item) => item.clientID === clientID);
+        if (state && isEditableTrack(state)) return target(state, 'selected');
+    }
+    const tracks = states.filter((state) => isEditableTrack(state) && !state.outside);
+    const match = matchProposalToTrack(proposal, canonicalClassName(labelName), tracks.map((state) => ({
+        id: state.clientID, points: state.points, className: canonicalClassName(state.label.name),
+    })));
+    const state = match ? tracks.find((item) => item.clientID === match.id) : null;
+    return state ? target(state, 'overlap') : null;
+}
+
+// after a keyframe of the selected track: the next proposals are matched again
+export function autoTrackKeyframeDone(clientID: number): void {
+    if (selectedTrack?.clientID === clientID) selectedTrack = null;
+}
+
 export function startAutoCuboid(canvasInstance: Canvas3d, labelName: string, jobInstance: any): void {
+    rememberSelectedTrack();
     const detectorSettings = getDetectorSettings();
     const detector = detectorSettings.enabled && jobInstance ? {
-        getDetections: (frame: number) => getFrameDetections(jobInstance, frame, detectorSettings.functionId),
+        // no detector in this CVAT: no request (the click falls back to the geometric estimate)
+        getDetections: async (frame: number) => {
+            if (!(await isDetectorDeployed(detectorSettings.functionId))) {
+                throw new Error(noDetectorText(detectorSettings.functionId));
+            }
+            return getFrameDetections(jobInstance, frame, detectorSettings.functionId);
+        },
         options: { scoreThreshold: DETECTOR_THRESHOLD },
     } : undefined;
     canvasInstance.cancel();
@@ -347,6 +410,10 @@ export async function startDetectionReview(
     const title = mode === 'track' ? 'Review tracks' : 'Review detections';
     const settings = getDetectorSettings();
     if (!jobInstance) return false;
+    if (!(await isDetectorDeployed(settings.functionId))) {
+        message.warning({ key, content: `${title}: ${noDetectorText(settings.functionId)}`, duration: 8 });
+        return false;
+    }
     message.loading({ key, content: `${title}: running the 3D detector "${settings.functionId}"...`, duration: 0 });
     let detections;
     try {
@@ -531,6 +598,10 @@ export async function snapToDetector(
     const key = 'cvat-auto-cuboid-status';
     const settings = getDetectorSettings();
     if (!jobInstance) return;
+    if (!(await isDetectorDeployed(settings.functionId))) {
+        message.warning({ key, content: `Snap to detector: ${noDetectorText(settings.functionId)}`, duration: 8 });
+        return;
+    }
     message.loading({
         key, content: `Snap to detector: running the 3D detector "${settings.functionId}"...`, duration: 0,
     });
