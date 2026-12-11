@@ -49,7 +49,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml build cvat_ui
 docker compose -f docker-compose.yml -f components/serverless/docker-compose.serverless.yml up -d --no-deps cvat_ui
 ```
 
-Tải lại http://localhost:8080 bằng Ctrl+F5. Trong popover **Draw cuboid** phải có 2 nút **Review: Shape** và **Review: Track**; không thấy là UI cũ, build lại.
+Tải lại http://localhost:8080 bằng Ctrl+F5. Trong popover **Draw cuboid** phải có dòng **Create as: Shape / Track** (mới ở v2.3); không thấy là UI cũ, build lại.
 
 **T3. Deploy lại detector** (chỉ máy có card NVIDIA và đã cài detector ở A4; máy không có card bỏ qua T3) (`main.py` đổi): chép đè `n1-01c/detector/nuclio/main.py` và `function-gpu.yaml` vào thư mục deploy (`C:\n101c-deploy`), chạy lại lệnh `nuctl deploy` ở A4 bước 6. Không cần build lại image nền. Kiểm tra: `docker logs nuclio-nuclio-n101c-centerpoint 2>&1 | Select-String "warm-up"` phải có dòng `CenterPoint warm-up in ... ms` (chờ khoảng 1 phút sau deploy).
 
